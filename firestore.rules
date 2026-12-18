@@ -1,0 +1,52 @@
+rules_version = '2';
+// Paste this into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    // Staff = verified email listed in config/staff.emails
+    function isStaff() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(db)/documents/config/staff)
+        && request.auth.token.email.lower() in get(/databases/$(db)/documents/config/staff).data.emails;
+    }
+
+    // Staff list: any signed-in user may read it (to learn their own role).
+    match /config/staff { allow read: if signedIn(); allow write: if isStaff(); }
+
+    // Site content (announcements, weeks, assignments...): public, staff edit.
+    match /content/{doc} { allow read: if true; allow write: if isStaff(); }
+
+    // Profiles: a user creates their own; staff can read all.
+    match /users/{uid} {
+      allow read: if isMe(uid) || isStaff();
+      allow create, update: if isMe(uid) && request.resource.data.keys().hasOnly(['name', 'email', 'createdAt']);
+    }
+
+    // Intern's own trackers (certifications, typing scores).
+    match /progress/{uid} {
+      allow read: if isMe(uid) || isStaff();
+      allow write: if isMe(uid);
+    }
+
+    // Attendance, tests, follow-up flag: staff write, intern reads own.
+    match /records/{uid} {
+      allow read: if isMe(uid) || isStaff();
+      allow write: if isStaff();
+    }
+
+    // Staff-only notes about an intern.
+    match /staffNotes/{uid} { allow read, write: if isStaff(); }
+
+    // Assignment submissions.
+    match /submissions/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'Submitted'
+        && request.resource.data.feedback == '';
+      allow update: if isStaff();
+    }
+  }
+}

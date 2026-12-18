@@ -1,0 +1,866 @@
+/* Shared layout + per-page behaviour. Each page sets <body data-page="...">. */
+(function () {
+  'use strict';
+  var cfg = window.HUB_CONFIG, S = window.Store;
+
+  /* ---------- helpers ---------- */
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function safeUrl(u) { u = String(u || '').trim(); return /^(https?:\/\/|mailto:)/i.test(u) ? u : ''; }
+  function linkHtml(label, url) {
+    var u = safeUrl(url);
+    return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(label || u) + '</a>'
+      : esc(label) + ' <span class="muted">(link coming soon)</span>';
+  }
+  function parseDate(iso) { if (!iso) return null; var d = new Date(iso.length === 10 ? iso + 'T00:00:00Z' : iso); return isNaN(d) ? null : d; }
+  function fmtDate(iso, withTime) {
+    var d = parseDate(iso); if (!d) return '';
+    var o = { day: 'numeric', month: 'short', year: 'numeric' };
+    if (iso.length === 10) o.timeZone = 'UTC';
+    if (withTime) { o.hour = '2-digit'; o.minute = '2-digit'; }
+    return d.toLocaleString('en-GB', o);
+  }
+  function msg(el, text, kind) { el.innerHTML = text ? '<div class="msg ' + (kind || 'ok') + '">' + esc(text) + '</div>' : ''; }
+  function pill(text, kind) { return '<span class="pill ' + (kind || '') + '">' + esc(text) + '</span>'; }
+  function statusPill(s) { return pill(s, s === 'Reviewed' ? 'ok' : s === 'Needs revision' ? 'bad' : 'warn'); }
+
+  var DAY = 864e5;
+  var START = Date.parse(cfg.programmeStart + 'T00:00:00Z');
+  var END = Date.parse(cfg.programmeEnd + 'T23:59:59Z');
+  function currentWeek() { return Math.floor((Date.now() - START) / (7 * DAY)) + 1; }
+  function weeksHeld() { return Date.now() > END ? cfg.weeks : Math.max(0, Math.min(cfg.weeks, currentWeek())); }
+  function weekStart(i) { return new Date(START + i * 7 * DAY).toISOString().slice(0, 10); }
+  function isPast(iso) { var d = parseDate(iso); return d && d.getTime() + DAY <= Date.now(); }
+
+  function attendanceStats(rec) {
+    var held = weeksHeld(), att = (rec && rec.attendance) || {}, n = 0;
+    for (var i = 1; i <= held; i++) if (att[i]) n++;
+    return { attended: n, held: held, pct: held ? Math.round(100 * n / held) : 0 };
+  }
+  function countTrue(obj, max) { var n = 0; for (var i = 0; i < max; i++) if (obj && obj[i]) n++; return n; }
+  function latestByAssignment(subs) {
+    var m = {};
+    subs.slice().sort(function (a, b) { return a.submittedAt < b.submittedAt ? -1 : 1; })
+      .forEach(function (s) { m[s.assignmentId] = s; });
+    return m;
+  }
+  function assignmentName(content, id) {
+    var a = content.assignments.filter(function (x) { return x.id === id; })[0];
+    return a ? 'Week ' + a.week + ': ' + a.task + ' (' + a.course + ')' : '(removed assignment)';
+  }
+  function nextParam() {
+    var n = new URLSearchParams(location.search).get('next') || '';
+    return /^[a-z-]+\.html(\?week=\d{1,2})?$/.test(n) ? n : '';
+  }
+
+  /* ---------- weekly modules ---------- */
+  function normWeek(w) {
+    w = w || {};
+    return {
+      title: w.title || 'To be added',
+      summary: w.summary || '',
+      objectives: w.objectives || (w.objective ? [w.objective] : []),
+      sessions: w.sessions || [],
+      materials: w.materials || (w.items || []).map(function (x) { return { type: 'Reading', label: x.label, url: x.url }; }),
+      study: w.study || [],
+      terms: w.terms || [],
+      quiz: w.quiz || [],
+      test: w.test || '',
+      note: w.note || ''
+    };
+  }
+  function weekRange(i) {
+    var s = START + i * 7 * DAY, o = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+    return new Date(s).toLocaleDateString('en-GB', o) + ' – ' + new Date(s + 6 * DAY).toLocaleDateString('en-GB', o);
+  }
+  function modState(prog, n, w) {
+    var m = ((prog && prog.modules) || {})[n] || {}, done = m.done || {};
+    var total = w.materials.length + w.study.length, count = 0;
+    w.materials.forEach(function (_, i) { if (done['m' + i]) count++; });
+    w.study.forEach(function (_, i) { if (done['s' + i]) count++; });
+    return { m: m, count: count, total: total, pct: total ? Math.round(100 * count / total) : 0, complete: !!m.complete, quiz: m.quiz };
+  }
+  function moduleSummary(prog, weeks) {
+    var complete = 0, qs = 0, qt = 0;
+    weeks.forEach(function (w, i) {
+      var s = modState(prog, i + 1, w); if (s.complete) complete++;
+      if (s.quiz && s.quiz.total) { qs += s.quiz.best; qt += s.quiz.total; }
+    });
+    return { complete: complete, quizPct: qt ? Math.round(100 * qs / qt) : null };
+  }
+  /* ---------- video pop-up (YouTube, Vimeo, Google Drive, .mp4) ---------- */
+  function videoEmbed(url) {
+    var u = safeUrl(url), m; if (!u) return null;
+    if ((m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/))) return { kind: 'iframe', src: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0' };
+    if ((m = u.match(/vimeo\.com\/(?:video\/)?(\d+)/))) return { kind: 'iframe', src: 'https://player.vimeo.com/video/' + m[1] + '?autoplay=1' };
+    if ((m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/))) return { kind: 'iframe', src: 'https://drive.google.com/file/d/' + m[1] + '/preview' };
+    if (/\.(mp4|webm|ogv)(\?|#|$)/i.test(u)) return { kind: 'video', src: u };
+    return null;
+  }
+  function openVideo(url, title) {
+    var e = videoEmbed(url); if (!e) { window.open(url, '_blank', 'noopener'); return; }
+    var d = $('#video-dialog');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'video-dialog'; d.className = 'video-dialog'; document.body.appendChild(d);
+      // Stop playback when closed (Esc, Close button or clicking outside). The close
+      // event arrives a moment later, so skip clearing if a new video was opened.
+      d.addEventListener('close', function () { if (!d.open) d.innerHTML = ''; });
+      d.addEventListener('click', function (ev) { if (ev.target === d) { d.close(); d.innerHTML = ''; } });
+    }
+    d.innerHTML = '<div class="video-frame">' + (e.kind === 'video' ? '<video src="' + esc(e.src) + '" controls autoplay playsinline></video>'
+      : '<iframe src="' + esc(e.src) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="' + esc(title) + '"></iframe>') + '</div>' +
+      '<div class="video-bar"><span>' + esc(title) + '</span><span><a href="' + esc(url) + '" target="_blank" rel="noopener" style="color:#cfd3ea">Open in new tab</a> <button type="button" class="vclose">Close</button></span></div>';
+    $('.vclose', d).onclick = function () { d.close(); d.innerHTML = ''; };
+    d.showModal();
+  }
+  var EX = window.HubExplainers;
+
+  function bar(pct) { return '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></div>'; }
+
+  /* ---------- live sessions ---------- */
+  var DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function schedFor(content, course) { return (content.schedule || []).filter(function (s) { return s.course === course; })[0]; }
+  function ghanaTime(content, s, t) { return t < Date.parse((content.clockChange || '2100-01-01') + 'T00:00:00Z') ? s.ghanaBefore : s.ghanaAfter; }
+  // Date (ms, UTC midnight) of a weekday within module week i (0-based).
+  function sessionDate(i, day) {
+    var ws = START + i * 7 * DAY, d = DOW.indexOf(day); if (d < 0) return null;
+    return ws + ((d - new Date(ws).getUTCDay() + 7) % 7) * DAY;
+  }
+  function fmtDay(t) { return new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  function sessionWhen(content, s, t) {
+    return (t ? fmtDay(t) + ', ' : s.day + 's, ') + esc(s.mt) + ' Mountain Time (' + esc(ghanaTime(content, s, t || Date.now())) + ' Ghana)';
+  }
+  function nextSession(content) {
+    var today = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()), best = null;
+    if (today > END) return null;
+    (content.schedule || []).forEach(function (s) {
+      var d = DOW.indexOf(s.day); if (d < 0) return;
+      var t = Math.max(today, START), dt = t + ((d - new Date(t).getUTCDay() + 7) % 7) * DAY;
+      if (dt <= END && (!best || dt < best.t)) best = { s: s, t: dt };
+    });
+    return best;
+  }
+  function nextSessionHtml(content) {
+    var n = nextSession(content); if (!n) return '';
+    var wk = Math.floor((n.t - START) / (7 * DAY)) + 1;
+    return '<strong>Next live session:</strong> ' + esc(n.s.course) + ', ' + sessionWhen(content, n.s, n.t) +
+      (safeUrl(n.s.zoom) ? ' · <a href="' + esc(n.s.zoom) + '" target="_blank" rel="noopener">Join on Zoom</a>' : '') +
+      ' · <a href="module.html?week=' + wk + '">Week ' + wk + ' module</a>';
+  }
+
+  /* ---------- layout ---------- */
+  var NAV = [['index', 'Home'], ['about', 'About'], ['learning', 'Learning'], ['assignments', 'Assignments'],
+    ['schedule', 'Schedule'], ['resources', 'Resources'], ['support', 'Support']];
+  var page = document.body.getAttribute('data-page');
+
+  function renderChrome() {
+    var u = S.user && S.user(), links = NAV.slice();
+    if (u && u.role === 'intern') links.push(['progress', 'My progress']);
+    if (u && u.role === 'staff') links.push(['staff', 'Staff']);
+    var html = links.map(function (l) {
+      return '<a href="' + l[0] + '.html"' + (l[0] === page || (page === 'module' && l[0] === 'learning') ? ' class="on" aria-current="page"' : '') + '>' + l[1] + '</a>';
+    }).join('');
+    html += u ? '<a href="#" class="account" id="signout" title="Signed in as ' + esc(u.email) + '">Sign out</a>'
+      : '<a href="login.html' + (page !== 'login' && page !== 'index' ? '?next=' + page + '.html' : '') + '" class="account' + (page === 'login' ? ' on' : '') + '">Sign in</a>';
+    $('#site-header').innerHTML = '<a class="brand" href="index.html"><img src="assets/logo.png" alt="Mountain River Partners"></a><nav aria-label="Main">' + html + '</nav>';
+    var so = $('#signout');
+    if (so) so.onclick = async function (e) { e.preventDefault(); await S.signOut(); location.href = 'index.html'; };
+
+    var old = $('#banners'); if (old) old.remove();
+    var b = '';
+    if (S.mode === 'demo') {
+      b += '<div class="demo-banner"><strong>Demo mode:</strong> accounts and data are saved only in this browser. ' +
+        'Try <code>staff@demo.test</code> or <code>intern@demo.test</code> with password <code>demo1234</code>. ' +
+        '<a href="#" id="reset-demo">Reset demo data</a></div>';
+    } else if (u && !u.verified) {
+      b += '<div class="demo-banner">Please confirm your email address using the link we sent you, then sign in again. <a href="#" id="resend">Resend email</a></div>';
+    }
+    if (b) {
+      var d = document.createElement('div'); d.id = 'banners'; d.innerHTML = b;
+      $('#site-header').after(d);
+      var r = $('#reset-demo');
+      if (r) r.onclick = function (e) { e.preventDefault(); if (confirm('Delete all demo data in this browser and start fresh?')) { S.resetDemo(); location.reload(); } };
+      var rs = $('#resend');
+      if (rs) rs.onclick = async function (e) { e.preventDefault(); await S.resendVerification(); rs.textContent = 'Sent'; };
+    }
+    $('#site-footer').textContent = cfg.footer;
+  }
+
+  function gate(role) {
+    var u = S.user(), main = $('main');
+    if (!u) {
+      main.innerHTML = '<div class="auth-box card"><h2>Please sign in</h2><p>You need to sign in to see this page.</p><a class="btn" href="login.html?next=' + page + '.html">Sign in</a></div>';
+      return false;
+    }
+    if (role === 'staff' && u.role !== 'staff') {
+      main.innerHTML = '<div class="auth-box card"><h2>Staff only</h2><p>This page is for coordinators and Teaching Assistants. If you are staff, ask a coordinator to add your email address under <em>Staff &rarr; Staff access</em>' +
+        (S.mode === 'firebase' && !u.verified ? ', and confirm your email address first' : '') + '.</p></div>';
+      return false;
+    }
+    return true;
+  }
+
+  /* ---------- guest/account progress (certifications + typing) ---------- */
+  var GUEST_KEY = 'mrpHubGuestProgress';
+  async function loadProgress() {
+    var u = S.user(); if (u) return await S.getProgress(u.uid);
+    try { return JSON.parse(localStorage.getItem(GUEST_KEY)) || {}; } catch (e) { return {}; }
+  }
+  async function saveProgress(p) {
+    var u = S.user(); if (u) return S.saveProgress(u.uid, p);
+    try { localStorage.setItem(GUEST_KEY, JSON.stringify(p)); } catch (e) {}
+  }
+
+  /* ---------- home video clips: muted loops that play while on screen ---------- */
+  function renderClips(clips) {
+    var box = $('#clips'); if (!box) return;
+    if (!clips.length) { box.parentNode && $('#clips-section') && ($('#clips-section').hidden = true); return; }
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.innerHTML = clips.map(function (c, i) {
+      return '<figure class="clip-card"><video muted loop playsinline preload="none" poster="' + esc(safeUrl(c.poster)) + '" src="' + esc(safeUrl(c.src)) + '" aria-label="' + esc(c.alt || c.label) + '"></video>' +
+        '<button type="button" class="clip-toggle" data-i="' + i + '" aria-label="Play or pause video">' + (reduce ? '&#9654;' : '&#10074;&#10074;') + '</button>' +
+        '<figcaption><b>' + esc(c.label) + '</b>' + esc(c.text) + '</figcaption></figure>';
+    }).join('');
+    var vids = $$('video', box), userPaused = vids.map(function () { return reduce; });
+    function setBtn(i) { $$('.clip-toggle', box)[i].innerHTML = vids[i].paused ? '&#9654;' : '&#10074;&#10074;'; }
+    vids.forEach(function (v, i) { v.addEventListener('play', function () { setBtn(i); }); v.addEventListener('pause', function () { setBtn(i); }); });
+    box.onclick = function (e) {
+      var b = e.target.closest && e.target.closest('.clip-toggle'); if (!b) return;
+      var i = +b.getAttribute('data-i'), v = vids[i];
+      if (v.paused) { userPaused[i] = false; v.play().catch(function () {}); } else { userPaused[i] = true; v.pause(); }
+    };
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          var i = vids.indexOf(en.target);
+          if (en.isIntersecting && !userPaused[i]) en.target.play().catch(function () {}); else en.target.pause();
+        });
+      }, { threshold: 0.4 });
+      vids.forEach(function (v) { io.observe(v); });
+    }
+  }
+
+  /* ---------- pages ---------- */
+  var pages = {};
+
+  pages.index = async function (content) {
+    var u = S.user();
+    if (u) $('#welcome').textContent = 'Welcome back, ' + u.name + '. This is your one place for weekly lessons, assignments, the schedule, recordings and support.';
+    var running = Date.now() >= START && Date.now() <= END, wkNow = Math.max(1, Math.min(cfg.weeks, currentWeek()));
+    var learnBtn = running ? '<a class="btn gold" href="module.html?week=' + wkNow + '">Continue with week ' + wkNow + '</a>' : '<a class="btn gold" href="learning.html">Explore the weekly modules</a>';
+    $('#hero-cta').innerHTML = !u ? learnBtn + ' <a class="btn ghost" href="login.html">Sign in</a>'
+      : u.role === 'staff' ? '<a class="btn gold" href="staff.html">Open the staff dashboard</a> <a class="btn ghost" href="learning.html">Weekly modules</a>'
+        : learnBtn + ' <a class="btn ghost" href="progress.html">My progress</a>';
+    var n = currentWeek(), w = $('#week');
+    if (Date.now() < START) w.innerHTML = 'The programme starts on ' + fmtDate(cfg.programmeStart) + '. <a href="module.html?week=1">Preview Week 1</a>.';
+    else if (Date.now() > END) w.innerHTML = 'The cohort ended on ' + fmtDate(cfg.programmeEnd) + '. All 15 <a href="learning.html">weekly modules</a> stay open for review.';
+    else {
+      var k = Math.min(n, cfg.weeks), wk = content.weeks[k - 1];
+      w.innerHTML = 'This is <strong>week ' + k + ' of ' + cfg.weeks + ': ' + esc(wk.title) + '</strong>. ' + esc(wk.summary) +
+        ' <a href="module.html?week=' + k + '">Open this week&rsquo;s module</a>.' + (wk.test ? '<br><strong>Milestone test:</strong> ' + esc(wk.test) : '');
+    }
+    var ns = nextSessionHtml(content);
+    if (ns) { $('#next-session').innerHTML = ns; $('#next-session').classList.remove('hidden'); }
+    renderClips(content.homeClips || []);
+    if (EX && $('#home-explainer')) {
+      var keys = Object.keys(EX.list), tabs = $('#explainer-tabs');
+      tabs.innerHTML = keys.map(function (k, i) { return '<button type="button" data-k="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>Week ' + EX.list[k].week + ': ' + esc(EX.list[k].title) + '</button>'; }).join('');
+      tabs.onclick = function (e) {
+        var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return;
+        $$('button', tabs).forEach(function (b) { b.classList.toggle('on', b === e.target); });
+        EX.mount($('#home-explainer'), k).play();
+      };
+      EX.mount($('#home-explainer'), keys[0]);
+    }
+    var list = (content.announcements || []).slice().sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
+    $('#announcements').innerHTML = list.length ? list.map(function (a) {
+      return '<li class="note">' + (a.date ? '<time datetime="' + esc(a.date) + '">' + fmtDate(a.date) + '</time>' : '') + esc(a.text) + '</li>';
+    }).join('') : '<li class="muted">No announcements right now.</li>';
+  };
+
+  pages.learning = async function (content) {
+    var cur = Date.now() <= END ? currentWeek() : 0, u = S.user();
+    var prog = await loadProgress(), weeks = content.weeks;
+    var sum = moduleSummary(prog, weeks);
+    $('#overall').innerHTML = '<div class="row" style="justify-content:space-between"><strong>' + sum.complete + ' of ' + weeks.length + ' weeks completed</strong>' +
+      '<span class="muted">' + (sum.quizPct != null ? 'Average quiz score ' + sum.quizPct + '% · ' : '') + (u ? 'Saved to your account' : 'Saved in this browser. Sign in to keep it with your account') + '</span></div>' +
+      bar(Math.round(100 * sum.complete / weeks.length));
+
+    function card(w, i) {
+      var n = i + 1, st = modState(prog, n, w), isCur = n === cur;
+      var status = st.complete ? pill('Completed', 'ok') : isCur ? pill('This week', 'warn') : st.count ? pill('In progress', '') : (cur && n > cur ? pill('Upcoming', '') : '');
+      return '<a class="card module-card' + (isCur ? ' current' : '') + '" href="module.html?week=' + n + '" data-search="' + esc([w.title, w.summary].concat(
+        w.sessions.map(function (s) { return s.topic + ' ' + (s.points || []).join(' '); }), w.terms.map(function (t) { return t.term; })).join(' ').toLowerCase()) + '">' +
+        '<div class="row" style="justify-content:space-between"><span class="muted">Week ' + n + ' · ' + weekRange(i) + '</span>' + status + '</div>' +
+        '<h3>' + esc(w.title) + '</h3><p class="muted" style="margin:0">' + esc(w.summary) + '</p>' +
+        '<ul class="topics">' + w.sessions.map(function (s) { return '<li><strong>' + esc(s.course) + ':</strong> ' + esc(s.topic) + '</li>'; }).join('') + '</ul>' +
+        ((w.test || (EX && EX.forWeek(n))) ? '<div>' + (w.test ? pill('Milestone test', 'bad') + ' ' : '') + (EX && EX.forWeek(n) ? pill('\u25b6 30-second explainer', 'ok') : '') + '</div>' : '') +
+        '<div style="margin-top:auto">' + bar(st.pct) + '<div class="muted">' + st.pct + '% of checklist done' + (st.quiz ? ' · Quiz best ' + st.quiz.best + '/' + st.quiz.total : '') + '</div></div></a>';
+    }
+    $('#weeks').innerHTML = weeks.map(card).join('');
+    $('#search').oninput = function () {
+      var q = this.value.trim().toLowerCase(), shown = 0;
+      $$('#weeks .module-card').forEach(function (c) { var ok = !q || c.getAttribute('data-search').indexOf(q) >= 0; c.classList.toggle('hidden', !ok); if (ok) shown++; });
+      $('#search-count').textContent = q ? shown + ' week' + (shown === 1 ? '' : 's') + ' match' + (shown === 1 ? 'es' : '') + ' "' + this.value.trim() + '"' : '';
+    };
+  };
+
+  pages.module = async function (content) {
+    var weeks = content.weeks;
+    var n = parseInt(new URLSearchParams(location.search).get('week'), 10);
+    if (!(n >= 1 && n <= weeks.length)) n = Math.max(1, Math.min(weeks.length, currentWeek()));
+    var w = weeks[n - 1], u = S.user(), i = n - 1;
+    var prog = await loadProgress(); prog.modules = prog.modules || {};
+    var tasks = content.assignments.filter(function (a) { return +a.week === n; });
+    var subs = u && u.role === 'intern' ? latestByAssignment(await S.mySubmissions()) : {};
+    document.title = 'Week ' + n + ': ' + w.title + ' · MRP Internship Hub';
+    var isCur = n === currentWeek() && Date.now() <= END;
+
+    function mp() { return (prog.modules[n] = prog.modules[n] || { done: {} }); }
+    function chk(key, label) {
+      var on = (((prog.modules[n] || {}).done) || {})[key];
+      return '<input type="checkbox" data-key="' + key + '"' + (on ? ' checked' : '') + ' aria-label="Mark done: ' + esc(label) + '">';
+    }
+
+    var sessions = w.sessions.map(function (s) {
+      var sc = schedFor(content, s.course), t = sc ? sessionDate(i, sc.day) : null;
+      return { s: s, sc: sc, t: t };
+    }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+
+    var html = '<p class="crumb"><a href="learning.html">&larr; All weekly modules</a></p>' +
+      '<div class="muted">Week ' + n + ' of ' + weeks.length + ' · ' + weekRange(i) + '</div>' +
+      '<h1 class="page-title" style="margin-top:.2em">' + esc(w.title) + '</h1>' +
+      '<div class="row" id="mod-pills"></div>' +
+      '<p class="lead">' + esc(w.summary) + '</p>' +
+      '<div class="card" id="mod-progress"></div><div id="mod-hint" aria-live="polite"></div>' +
+      (w.test ? '<p class="note"><strong>Milestone test:</strong> ' + esc(w.test) + '</p>' : '') +
+      (w.note ? '<p class="note">' + esc(w.note) + '</p>' : '') +
+      (EX && EX.forWeek(n) ? '<h2>Watch: ' + esc(EX.list[EX.forWeek(n)].title) + ' in 30 seconds</h2><div class="explainer-wrap" id="mod-explainer"></div>' : '') +
+
+      '<h2>What you will learn</h2><ul class="objectives">' + w.objectives.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul>' +
+
+      '<h2>Live sessions this week</h2><div class="grid">' + sessions.map(function (x) {
+        return '<div class="card session"><div class="muted">' + esc(x.s.course) + '</div><h3>' + esc(x.s.topic) + '</h3>' +
+          (x.sc ? '<div class="when">' + sessionWhen(content, x.sc, x.t) + '</div>' : '') +
+          '<ul>' + (x.s.points || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+          (x.sc && safeUrl(x.sc.zoom) ? '<a class="btn secondary" href="' + esc(x.sc.zoom) + '" target="_blank" rel="noopener">Join on Zoom</a>' : '') + '</div>';
+      }).join('') + '</div>' +
+
+      '<h2>Materials</h2><p class="muted">Tick each item when you have finished it.</p><ul class="checklist">' + w.materials.map(function (m, k) {
+        return '<li>' + chk('m' + k, m.label) + '<div><span class="badge">' + esc(m.type || 'Link') + '</span>' + linkHtml(m.label, m.url) +
+          (videoEmbed(m.url) ? '<button type="button" class="watch-btn" data-video="' + esc(m.url) + '" data-title="' + esc(m.label) + '" data-done="m' + k + '">&#9654; Watch here</button>' : '') + '</div></li>';
+      }).join('') + '</ul>' +
+
+      '<h2>Independent study plan</h2><p class="muted">About ' + Math.round(w.study.reduce(function (t, s) { return t + (+s.mins || 0); }, 0) / 60) + ' hours across the week. Tick each day when it is done.</p>' +
+      '<div class="wrap"><table class="study"><tr><th style="width:3em">Done</th><th>Day</th><th>Task</th><th>Time</th></tr>' + w.study.map(function (s, k) {
+        return '<tr><td>' + chk('s' + k, s.day) + '</td><td>' + esc(s.day) + '</td><td>' + esc(s.task) + '</td><td>' + (s.mins ? esc(s.mins) + ' min' : '') + '</td></tr>';
+      }).join('') + '</table></div>' +
+
+      (w.terms.length ? '<h2>Key terms</h2><dl class="terms">' + w.terms.map(function (t) { return '<div class="card"><dt>' + esc(t.term) + '</dt><dd>' + esc(t.def) + '</dd></div>'; }).join('') + '</dl>' : '') +
+
+      (w.quiz.length ? '<h2>Self-check quiz</h2><p class="muted">Check your understanding. Your best score is saved, and you can retake it as often as you like.</p><form class="quiz" id="quiz">' +
+        w.quiz.map(function (q, k) {
+          // Show options in a random order; each radio keeps its original index as its value.
+          var order = (q.options || []).map(function (_, j) { return j; });
+          for (var x = order.length - 1; x > 0; x--) { var r = Math.floor(Math.random() * (x + 1)), tmp = order[x]; order[x] = order[r]; order[r] = tmp; }
+          return '<fieldset data-q="' + k + '"><legend>' + (k + 1) + '. ' + esc(q.q) + '</legend>' + order.map(function (j) {
+            return '<label><input type="radio" name="q' + k + '" value="' + j + '"> ' + esc(q.options[j]) + '</label>';
+          }).join('') + '<div class="fb"></div></fieldset>';
+        }).join('') + '<p class="row"><button type="submit">Check my answers</button> <button type="button" class="secondary" id="quiz-reset">Try again</button> <span id="quiz-score" aria-live="polite"></span></p></form>' : '') +
+
+      '<h2>Assignment</h2>' + (tasks.length ? tasks.map(function (a) {
+        var s = subs[a.id], action;
+        if (!u) action = '<a class="btn" href="login.html?next=assignments.html">Sign in to submit</a>';
+        else if (u.role === 'staff') action = '<a class="btn secondary" href="staff.html#submissions">Review submissions</a>';
+        else action = (s ? statusPill(s.status) + ' ' : '') + '<a class="btn' + (s ? ' secondary' : '') + '" href="assignments.html">' + (s ? 'Resubmit' : 'Submit') + ' on the Assignments page</a>' +
+          (s && s.feedback ? '<p><strong>Feedback:</strong> ' + esc(s.feedback) + '</p>' : '');
+        return '<div class="card"><div class="muted">' + esc(a.course) + ' · due ' + (fmtDate(a.due) || '–') + '</div><h3>' + esc(a.task) + '</h3>' +
+          (a.details ? '<p>' + esc(a.details) + '</p>' : '') + '<div class="row">' + action + '</div></div>';
+      }).join('') : '<p class="muted">No assignment this week.</p>') +
+
+      '<div class="card" style="margin-top:24px"><div class="row" style="justify-content:space-between"><div><strong>Finished this week?</strong><div class="muted">Mark the week complete when you have done the materials, study plan and quiz.</div></div><button id="complete"></button></div></div>' +
+      '<p class="muted">Stuck? Ask your Teaching Assistant, or see <a href="support.html">Get help</a>.</p>' +
+      '<nav class="pager" aria-label="Weeks">' + (n > 1 ? '<a href="module.html?week=' + (n - 1) + '">&larr; Week ' + (n - 1) + ': ' + esc(weeks[n - 2].title) + '</a>' : '<span></span>') +
+      (n < weeks.length ? '<a href="module.html?week=' + (n + 1) + '">Week ' + (n + 1) + ': ' + esc(weeks[n].title) + ' &rarr;</a>' : '<span></span>') + '</nav>';
+    $('#module').innerHTML = html;
+    if (EX && EX.forWeek(n)) EX.mount($('#mod-explainer'), EX.forWeek(n));
+    $('#module').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-video]'); if (!b) return;
+      openVideo(b.getAttribute('data-video'), b.getAttribute('data-title'));
+      var box = $('input[data-key="' + b.getAttribute('data-done') + '"]');
+      if (box && !box.checked) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+
+    function refresh() {
+      var st = modState(prog, n, w);
+      $('#mod-progress').innerHTML = '<div class="row" style="justify-content:space-between"><strong>Your progress this week</strong><span class="muted">' +
+        st.count + ' of ' + st.total + ' items done' + (st.quiz ? ' · Quiz best ' + st.quiz.best + '/' + st.quiz.total : '') + '</span></div>' + bar(st.pct) +
+        '<div class="muted" style="margin-top:4px">' + (u ? 'Saved to your account.' : 'Saved in this browser. <a href="login.html?next=' + encodeURIComponent('module.html?week=' + n) + '">Sign in</a> to keep it with your account.') + '</div>';
+      $('#mod-pills').innerHTML = (isCur ? pill('This week', 'warn') : '') + (st.complete ? pill('Completed', 'ok') : '') + (w.test ? pill('Milestone test', 'bad') : '');
+      $('#complete').textContent = st.complete ? 'Completed ✓ (undo)' : 'Mark week ' + n + ' complete';
+      $('#complete').className = st.complete ? 'secondary' : '';
+    }
+    refresh();
+
+    $('#module').addEventListener('change', function (e) {
+      var key = e.target.getAttribute('data-key'); if (!key) return;
+      var m = mp(); m.done = m.done || {}; m.done[key] = e.target.checked;
+      var st = modState(prog, n, w);
+      msg($('#mod-hint'), st.count === st.total && st.total && !m.complete ? 'Checklist finished! Take the quiz, then mark the week complete.' : '');
+      saveProgress(prog); refresh();
+    });
+    $('#complete').onclick = function () { var m = mp(); m.complete = !m.complete; msg($('#mod-hint'), ''); saveProgress(prog); refresh(); };
+
+    var quiz = $('#quiz');
+    if (quiz) {
+      quiz.onsubmit = function (e) {
+        e.preventDefault();
+        var score = 0, unanswered = 0;
+        w.quiz.forEach(function (q, k) {
+          var fs = $('fieldset[data-q="' + k + '"]', quiz), picked = $('input:checked', fs), fb = $('.fb', fs);
+          fs.classList.remove('right', 'wrong');
+          if (!picked) { unanswered++; fb.innerHTML = '<span class="muted">Choose an answer.</span>'; return; }
+          var ok = +picked.value === +q.answer; if (ok) score++;
+          fs.classList.add(ok ? 'right' : 'wrong');
+          fb.innerHTML = (ok ? '<strong class="ok-text">Correct.</strong> ' : '<strong class="bad-text">Not quite.</strong> The answer is "' + esc(q.options[q.answer]) + '". ') + esc(q.explain || '');
+        });
+        if (unanswered) { $('#quiz-score').textContent = 'Please answer every question (' + unanswered + ' left).'; return; }
+        var m = mp(), best = m.quiz ? Math.max(m.quiz.best, score) : score;
+        m.quiz = { best: best, last: score, total: w.quiz.length, at: new Date().toISOString() };
+        saveProgress(prog); refresh();
+        $('#quiz-score').innerHTML = '<strong>You scored ' + score + ' of ' + w.quiz.length + '.</strong> ' + (score === w.quiz.length ? 'Excellent!' : score / w.quiz.length >= 0.8 ? 'Well done.' : 'Review the key terms and materials, then try again.');
+      };
+      $('#quiz-reset').onclick = function () {
+        quiz.reset(); $$('fieldset', quiz).forEach(function (f) { f.classList.remove('right', 'wrong'); $('.fb', f).innerHTML = ''; }); $('#quiz-score').textContent = '';
+      };
+    }
+  };
+
+  pages.schedule = async function (content) {
+    var ns = nextSessionHtml(content);
+    if (ns) { $('#next-session').innerHTML = ns; $('#next-session').classList.remove('hidden'); }
+    var cc = content.clockChange ? parseDate(content.clockChange) : null;
+    var before = cc ? 'Ghana, to ' + new Date(cc.getTime() - DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'Ghana';
+    var after = cc ? 'Ghana, from ' + cc.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'Ghana (later)';
+    $('#schedule').innerHTML = '<tr><th>Day</th><th>Session (Zoom)</th><th>Mountain Time</th><th>' + esc(before) + '</th><th>' + esc(after) + '</th><th>Link</th></tr>' +
+      (content.schedule || []).map(function (s) {
+        return '<tr><td>' + esc(s.day) + '</td><td>' + esc(s.course) + '</td><td>' + esc(s.mt) + '</td><td>' + esc(s.ghanaBefore) + '</td><td>' + esc(s.ghanaAfter) + '</td><td>' +
+          (safeUrl(s.zoom) ? '<a href="' + esc(s.zoom) + '" target="_blank" rel="noopener">Join</a>' : '<span class="muted">Coming soon</span>') + '</td></tr>';
+      }).join('');
+    // Week-by-week calendar of topics.
+    $('#calendar').innerHTML = '<tr><th>Week</th><th>Dates</th>' + (content.schedule || []).map(function (s) { return '<th>' + esc(s.day) + ': ' + esc(s.course) + '</th>'; }).join('') + '</tr>' +
+      content.weeks.map(function (w, i) {
+        return '<tr' + (i + 1 === currentWeek() && Date.now() <= END ? ' class="current-row"' : '') + '><td><a href="module.html?week=' + (i + 1) + '">' + (i + 1) + '</a></td><td>' + weekRange(i) + '</td>' +
+          (content.schedule || []).map(function (s) {
+            var ses = w.sessions.filter(function (x) { return x.course === s.course; })[0], t = sessionDate(i, s.day);
+            return '<td>' + (t ? '<span class="muted">' + fmtDay(t) + '</span><br>' : '') + (ses ? esc(ses.topic) : '<span class="muted">–</span>') + '</td>';
+          }).join('') + '</tr>';
+      }).join('');
+  };
+
+  pages.assignments = async function (content) {
+    var u = S.user();
+    var subs = u && u.role === 'intern' ? latestByAssignment(await S.mySubmissions()) : {};
+    var list = content.assignments.slice().sort(function (a, b) { return a.week - b.week; });
+    var testWeeks = content.weeks.map(function (w, i) { return w.test ? '<li><a href="module.html?week=' + (i + 1) + '">Week ' + (i + 1) + '</a>: ' + esc(w.test) + '</li>' : ''; }).join('');
+    if (testWeeks) $('#test-weeks').innerHTML = '<ul style="margin:.4em 0 0">' + testWeeks + '</ul>';
+
+    function draw() {
+      $('#assign-table').innerHTML = '<tr><th>Week</th><th>Task</th><th>Course</th><th>Due</th><th>Submit</th></tr>' +
+        (list.length ? list.map(function (a) {
+          var cell;
+          if (!u) cell = '<a href="login.html?next=assignments.html">Sign in to submit</a>';
+          else if (u.role === 'staff') cell = '<a href="staff.html">Review on Staff page</a>';
+          else if (subs[a.id]) cell = statusPill(subs[a.id].status) + ' <button class="secondary" data-submit="' + esc(a.id) + '">Resubmit</button>';
+          else cell = '<button data-submit="' + esc(a.id) + '">Submit</button>' + (isPast(a.due) ? ' ' + pill('Late', 'bad') : '');
+          return '<tr><td><a href="module.html?week=' + esc(a.week) + '">' + esc(a.week) + '</a></td><td><strong>' + esc(a.task) + '</strong>' + (a.details ? '<br><span class="muted">' + esc(a.details) + '</span>' : '') + '</td><td>' + esc(a.course) + '</td><td>' + (fmtDate(a.due) || '&ndash;') + '</td><td>' + cell + '</td></tr>';
+        }).join('') : '<tr><td colspan="5" class="muted">No assignments yet.</td></tr>');
+    }
+    draw();
+
+    var dlg = $('#submit-dialog'), form = $('#submit-form'), current = null;
+    $('#assign-table').onclick = function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute('data-submit'); if (!id) return;
+      current = id; form.reset(); msg($('#submit-msg'), '');
+      $('#submit-title').textContent = assignmentName(content, id);
+      dlg.showModal();
+    };
+    $('#submit-cancel').onclick = function () { dlg.close(); };
+    form.onsubmit = async function (e) {
+      e.preventDefault();
+      var link = form.link.value.trim();
+      if (!safeUrl(link)) { msg($('#submit-msg'), 'Please paste a full link starting with https://', 'err'); return; }
+      var btn = $('button[type=submit]', form); btn.disabled = true;
+      try {
+        var rec = await S.addSubmission({ assignmentId: current, link: link, note: form.note.value.trim() });
+        subs[current] = rec; draw(); dlg.close();
+        msg($('#assign-msg'), 'Submitted. Your Teaching Assistant can now see it, and feedback will appear on your My progress page.');
+      } catch (err) { msg($('#submit-msg'), err.message, 'err'); }
+      btn.disabled = false;
+    };
+
+    /* certification + typing trackers */
+    var prog = await loadProgress();
+    prog.certs = prog.certs || {}; prog.wpm = prog.wpm || [];
+    $('#tracker-where').textContent = u ? 'Saved to your account.' : 'You are not signed in, so these are saved in this browser only. Sign in to keep them with your account.';
+    $('#certs').innerHTML = content.certifications.map(function (c, i) {
+      return '<tr><th>' + esc(c) + '</th><td><select data-i="' + i + '" aria-label="' + esc(c) + ' status">' +
+        ['Not started', 'Studying', 'Passed'].map(function (o) { return '<option' + (prog.certs[i] === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
+        '</select></td></tr>';
+    }).join('');
+    $('#certs').onchange = function (e) { prog.certs[e.target.getAttribute('data-i')] = e.target.value; saveProgress(prog); };
+
+    if (safeUrl(content.typingTestUrl)) $('#typing-link').innerHTML = 'Take a test at ' + linkHtml(content.typingTestUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''), content.typingTestUrl) + ', then save your result.';
+    function drawScores() {
+      var v = prog.wpm.map(function (s) { return s.wpm; });
+      $('#scores').textContent = v.length ? 'Your scores: ' + v.join(', ') + '. Best: ' + Math.max.apply(null, v) + ' words per minute.' : 'No scores yet. Take a typing test, then save your result.';
+    }
+    drawScores();
+    $('#add').onclick = function () {
+      var v = Math.round(+$('#wpm').value);
+      if (v > 0 && v <= 250) { prog.wpm.push({ wpm: v, date: new Date().toISOString() }); saveProgress(prog); $('#wpm').value = ''; drawScores(); }
+    };
+    $('#wpm').onkeydown = function (e) { if (e.key === 'Enter') $('#add').click(); };
+  };
+
+  pages.resources = async function (content) {
+    $('#resources').innerHTML = content.resources.map(function (r) {
+      return '<div class="card"><h3>' + esc(r.title) + '</h3>' + esc(r.text) +
+        ((r.links || []).length ? '<ul>' + r.links.map(function (l) { return '<li>' + linkHtml(l.label, l.url) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+    }).join('');
+  };
+
+  pages.support = async function (content) {
+    $('#contacts').innerHTML = '<tr><th>You need help with</th><th>Contact</th></tr>' + content.contacts.map(function (c) {
+      var e = String(c.email || '').trim();
+      return '<tr><td>' + esc(c.need) + '</td><td>' + esc(c.contact) + (e ? '<br><a href="mailto:' + esc(e) + '">' + esc(e) + '</a>' : '') + '</td></tr>';
+    }).join('');
+  };
+
+  pages.login = async function () {
+    var u = S.user(), box = $('#auth');
+    var go = function (user) { location.href = nextParam() || (user.role === 'staff' ? 'staff.html' : 'progress.html'); };
+    if (u) {
+      box.innerHTML = '<div class="card"><h2>You are signed in</h2><p>Signed in as <strong>' + esc(u.name) + '</strong> (' + esc(u.email) + ').</p>' +
+        '<p class="row"><a class="btn" href="' + (u.role === 'staff' ? 'staff.html' : 'progress.html') + '">Continue</a> <button class="secondary" id="so2">Sign out</button></p></div>';
+      $('#so2').onclick = async function () { await S.signOut(); location.reload(); };
+      return;
+    }
+    var tabs = $$('.tabs button');
+    tabs.forEach(function (t) {
+      t.onclick = function () {
+        tabs.forEach(function (x) { x.classList.toggle('on', x === t); });
+        $$('.tab').forEach(function (p) { p.classList.toggle('on', p.id === t.getAttribute('data-tab')); });
+        msg($('#auth-msg'), '');
+      };
+    });
+    $('#signin-form').onsubmit = async function (e) {
+      e.preventDefault(); var f = e.target, b = $('button[type=submit]', f); b.disabled = true;
+      try { go(await S.signIn(f.email.value, f.password.value)); } catch (err) { msg($('#auth-msg'), err.message, 'err'); b.disabled = false; }
+    };
+    $('#signup-form').onsubmit = async function (e) {
+      e.preventDefault(); var f = e.target, b = $('button[type=submit]', f);
+      if (f.password.value.length < 6) { msg($('#auth-msg'), 'Please choose a password of at least 6 characters.', 'err'); return; }
+      b.disabled = true;
+      try { go(await S.signUp(f.name.value.trim(), f.email.value, f.password.value)); } catch (err) { msg($('#auth-msg'), err.message, 'err'); b.disabled = false; }
+    };
+    $('#forgot').onclick = async function () {
+      var email = $('#signin-form').email.value.trim();
+      if (!email) { msg($('#auth-msg'), 'Type your email address above first, then click "Forgot password?".', 'err'); return; }
+      try { await S.resetPassword(email); msg($('#auth-msg'), 'If that address has an account, a reset link is on its way.'); }
+      catch (err) { msg($('#auth-msg'), err.message, 'err'); }
+    };
+  };
+
+  pages.progress = async function (content) {
+    if (!gate()) return;
+    var u = S.user();
+    if (u.role === 'staff') { $('main').innerHTML = '<div class="auth-box card"><h2>You are signed in as staff</h2><p>Intern progress is on the <a href="staff.html">Staff page</a>.</p></div>'; return; }
+    var res = await Promise.all([S.getRecord(u.uid), S.mySubmissions(), S.getProgress(u.uid)]);
+    var rec = res[0] || {}, mine = res[1], prog = res[2] || {};
+    var latest = latestByAssignment(mine), a = attendanceStats(rec);
+    var tests = content.tests, nTests = countTrue(rec.tests, tests.length);
+    var best = (prog.wpm || []).reduce(function (m, s) { return Math.max(m, s.wpm); }, 0);
+    var ms = moduleSummary(prog, content.weeks);
+    $('#hello').textContent = u.name;
+    $('#stats').innerHTML = [
+      ['Weekly modules', ms.complete + ' of ' + content.weeks.length, 'completed' + (ms.quizPct != null ? ' \u00b7 quiz average ' + ms.quizPct + '%' : '')],
+      ['Attendance', a.held ? a.pct + '%' : '–', a.attended + ' of ' + a.held + ' weeks so far'],
+      ['Assignments', Object.keys(latest).length + ' of ' + content.assignments.length, 'submitted'],
+      ['Tests passed', nTests + ' of ' + tests.length, 'pass mark 80%'],
+      ['Best typing speed', best ? best + ' wpm' : '–', '<a href="assignments.html#typing">Add a score</a>']
+    ].map(function (s) { return '<div class="card"><div class="muted">' + s[0] + '</div><div class="stat">' + esc(s[1]) + '</div><div class="muted">' + s[2] + '</div></div>'; }).join('');
+
+    var att = rec.attendance || {}, cells = '';
+    for (var i = 1; i <= a.held; i++) cells += '<div class="card" style="padding:6px;text-align:center"><div class="muted">Wk ' + i + '</div>' + (att[i] ? pill('Present', 'ok') : pill('Absent', 'bad')) + '</div>';
+    $('#attendance').innerHTML = cells || '<p class="muted">No sessions yet.</p>';
+    $('#tests').innerHTML = tests.map(function (t, i) { return '<li>' + esc(t) + ': ' + (rec.tests && rec.tests[i] ? pill('Passed', 'ok') : pill('Not yet', '')) + '</li>'; }).join('');
+
+    mine.sort(function (x, y) { return x.submittedAt < y.submittedAt ? 1 : -1; });
+    $('#my-subs').innerHTML = '<tr><th>Assignment</th><th>Submitted</th><th>Work</th><th>Status</th><th>Feedback</th></tr>' +
+      (mine.length ? mine.map(function (s) {
+        return '<tr><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) + '</td><td>' + linkHtml('Open', s.link) + '</td><td>' + statusPill(s.status) + '</td><td>' + (esc(s.feedback) || '<span class="muted">None yet</span>') + '</td></tr>';
+      }).join('') : '<tr><td colspan="5" class="muted">Nothing submitted yet. <a href="assignments.html">Go to assignments</a>.</td></tr>');
+    $('#my-modules').innerHTML = '<tr><th>Week</th><th>Module</th><th style="min-width:140px">Checklist</th><th>Quiz (best)</th><th>Status</th></tr>' +
+      content.weeks.map(function (w, i) {
+        var st = modState(prog, i + 1, w);
+        return '<tr><td>' + (i + 1) + '</td><td><a href="module.html?week=' + (i + 1) + '">' + esc(w.title) + '</a></td><td>' + bar(st.pct) + '<span class="muted">' + st.count + ' of ' + st.total + '</span></td><td>' +
+          (st.quiz ? st.quiz.best + ' of ' + st.quiz.total : '<span class="muted">Not taken</span>') + '</td><td>' + (st.complete ? pill('Completed', 'ok') : st.count ? pill('In progress', '') : '<span class="muted">Not started</span>') + '</td></tr>';
+      }).join('');
+    var certs = prog.certs || {};
+    $('#my-certs').innerHTML = content.certifications.map(function (c, i) { return '<li>' + esc(c) + ': ' + esc(certs[i] || 'Not started') + '</li>'; }).join('');
+  };
+
+  /* ---------- staff ---------- */
+  pages.staff = async function (content) {
+    if (!gate('staff')) return;
+    var tabs = $$('.tabs button');
+    tabs.forEach(function (t) {
+      t.onclick = function () {
+        tabs.forEach(function (x) { x.classList.toggle('on', x === t); });
+        $$('.tab').forEach(function (p) { p.classList.toggle('on', p.id === t.getAttribute('data-tab')); });
+        history.replaceState(null, '', '#' + t.getAttribute('data-tab'));
+      };
+    });
+    var want = location.hash.slice(1); tabs.forEach(function (t) { if (t.getAttribute('data-tab') === want) t.click(); });
+
+    var interns = [], records = {}, subs = [], progress = {};
+    async function loadAll() {
+      var r = await Promise.all([S.listInterns(), S.allRecords(), S.allSubmissions(), S.allProgress()]);
+      interns = r[0].sort(function (a, b) { return a.name.localeCompare(b.name); }); records = r[1]; subs = r[2]; progress = r[3] || {};
+    }
+    try { await loadAll(); } catch (e) { msg($('#dash-msg'), e.message, 'err'); return; }
+
+    /* dashboard */
+    function rowData(i) {
+      var rec = records[i.uid] || {}, a = attendanceStats(rec);
+      var latest = latestByAssignment(subs.filter(function (s) { return s.uid === i.uid; }));
+      var overdue = content.assignments.filter(function (x) { return isPast(x.due) && !latest[x.id]; });
+      var reasons = [];
+      if (rec.followUp) reasons.push('flagged by staff');
+      if (a.held && a.pct < cfg.attendanceThreshold) reasons.push('attendance below ' + cfg.attendanceThreshold + '%');
+      if (overdue.length) reasons.push(overdue.length + ' overdue');
+      return { i: i, rec: rec, a: a, submitted: Object.keys(latest).length, tests: countTrue(rec.tests, content.tests.length), reasons: reasons,
+        mods: moduleSummary(progress[i.uid] || {}, content.weeks) };
+    }
+    function drawDash() {
+      var rows = interns.map(rowData);
+      var flagged = rows.filter(function (r) { return r.reasons.length; }).length;
+      $('#dash-summary').textContent = interns.length + ' intern' + (interns.length === 1 ? '' : 's') + ', ' + flagged + ' need follow-up. Week ' + weeksHeld() + ' of ' + cfg.weeks + '.';
+      $('#dash-table').innerHTML = '<tr><th>Intern</th><th>Attendance</th><th>Submissions</th><th>Modules done</th><th>Tests passed</th><th>Follow up</th><th></th></tr>' +
+        (rows.length ? rows.map(function (r) {
+          return '<tr><td>' + esc(r.i.name) + '<br><span class="muted">' + esc(r.i.email) + '</span></td><td>' + (r.a.held ? r.a.pct + '%' : '–') +
+            '</td><td>' + r.submitted + ' of ' + content.assignments.length + '</td><td>' + r.mods.complete + ' of ' + content.weeks.length +
+            (r.mods.quizPct != null ? '<br><span class="muted">quiz avg ' + r.mods.quizPct + '%</span>' : '') + '</td><td>' + r.tests + ' of ' + content.tests.length + '</td><td>' +
+            (r.reasons.length ? pill('Yes', 'bad') + '<br><span class="muted">' + esc(r.reasons.join(', ')) + '</span>' : pill('No', 'ok')) +
+            '</td><td><button class="secondary" data-edit="' + esc(r.i.uid) + '">Edit</button></td></tr>';
+        }).join('') : '<tr><td colspan="7" class="muted">No interns have created accounts yet. Ask them to use "Create account" on the Sign in page.</td></tr>');
+    }
+    drawDash();
+
+    $('#csv').onclick = function () {
+      var lines = [['Intern', 'Email', 'Attendance %', 'Weeks attended', 'Submissions', 'Modules completed', 'Quiz average %', 'Tests passed', 'Follow up', 'Reasons', 'Notes']];
+      interns.map(rowData).forEach(function (r) {
+        lines.push([r.i.name, r.i.email, r.a.pct, r.a.attended + '/' + r.a.held, r.submitted + '/' + content.assignments.length,
+          r.mods.complete + '/' + content.weeks.length, r.mods.quizPct == null ? '' : r.mods.quizPct, r.tests + '/' + content.tests.length, r.reasons.length ? 'Yes' : 'No', r.reasons.join('; '), r.rec.notes || '']);
+      });
+      var csv = lines.map(function (l) { return l.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+      a.download = 'intern-dashboard-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+    };
+
+    var rd = $('#record-dialog'), rf = $('#record-form'), editing = null;
+    $('#dash-table').onclick = function (e) {
+      var uid = e.target.getAttribute && e.target.getAttribute('data-edit'); if (!uid) return;
+      editing = uid; var rec = records[uid] || {}, intern = interns.filter(function (x) { return x.uid === uid; })[0];
+      $('#record-title').textContent = intern.name;
+      var g = '';
+      for (var w = 1; w <= cfg.weeks; w++) g += '<label><input type="checkbox" name="w" value="' + w + '"' + (rec.attendance && rec.attendance[w] ? ' checked' : '') + '> ' + w + '</label>';
+      $('#record-weeks').innerHTML = g;
+      $('#record-tests').innerHTML = content.tests.map(function (t, i) {
+        return '<label style="font-weight:400"><input type="checkbox" name="t" value="' + i + '"' + (rec.tests && rec.tests[i] ? ' checked' : '') + '> ' + esc(t) + '</label>';
+      }).join('');
+      rf.followUp.checked = !!rec.followUp; rf.notes.value = rec.notes || ''; msg($('#record-msg'), '');
+      rd.showModal();
+    };
+    $('#record-cancel').onclick = function () { rd.close(); };
+    rf.onsubmit = async function (e) {
+      e.preventDefault();
+      var rec = { attendance: {}, tests: {}, followUp: rf.followUp.checked, notes: rf.notes.value.trim() };
+      $$('input[name=w]', rf).forEach(function (c) { if (c.checked) rec.attendance[c.value] = true; });
+      $$('input[name=t]', rf).forEach(function (c) { if (c.checked) rec.tests[c.value] = true; });
+      try { await S.saveRecord(editing, rec); records[editing] = rec; drawDash(); rd.close(); }
+      catch (err) { msg($('#record-msg'), err.message, 'err'); }
+    };
+
+    /* submissions */
+    var internName = function (s) { var i = interns.filter(function (x) { return x.uid === s.uid; })[0]; return i ? i.name : s.name; };
+    function drawSubs() {
+      var f = $('#sub-filter').value;
+      var list = subs.filter(function (s) { return !f || s.status === f; }).sort(function (a, b) { return a.submittedAt < b.submittedAt ? 1 : -1; });
+      var pending = subs.filter(function (s) { return s.status === 'Submitted'; }).length;
+      $('#sub-count').textContent = pending + ' waiting for review.';
+      $('#sub-table').innerHTML = '<tr><th>Intern</th><th>Assignment</th><th>Submitted</th><th>Work</th><th>Status and feedback</th></tr>' +
+        (list.length ? list.map(function (s) {
+          return '<tr data-id="' + esc(s.id) + '"><td>' + esc(internName(s)) + '</td><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) +
+            '</td><td>' + linkHtml('Open', s.link) + (s.note ? '<br><span class="muted">' + esc(s.note) + '</span>' : '') + '</td><td>' +
+            '<select aria-label="Status">' + ['Submitted', 'Reviewed', 'Needs revision'].map(function (o) { return '<option' + (s.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
+            '<textarea aria-label="Feedback" placeholder="Feedback for the intern" style="min-height:60px;margin-top:6px">' + esc(s.feedback) + '</textarea>' +
+            '<button class="save-sub">Save</button> <span class="saved muted"></span></td></tr>';
+        }).join('') : '<tr><td colspan="5" class="muted">No submissions.</td></tr>');
+    }
+    $('#sub-filter').onchange = drawSubs; drawSubs();
+    $('#sub-table').onclick = async function (e) {
+      if (!e.target.classList.contains('save-sub')) return;
+      var tr = e.target.closest('tr'), id = tr.getAttribute('data-id');
+      var patch = { status: $('select', tr).value, feedback: $('textarea', tr).value.trim() };
+      try {
+        await S.updateSubmission(id, patch);
+        subs.forEach(function (s) { if (s.id === id) Object.assign(s, patch); });
+        $('.saved', tr).textContent = 'Saved'; $('#sub-count').textContent = subs.filter(function (s) { return s.status === 'Submitted'; }).length + ' waiting for review.';
+      } catch (err) { $('.saved', tr).textContent = err.message; }
+    };
+
+    /* content editor */
+    function linksToText(l) { return (l || []).map(function (x) { return x.label + (x.url ? ' | ' + x.url : ''); }).join('\n'); }
+    function textToLinks(t) {
+      return t.split('\n').map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
+        var p = s.split('|'); var label = p[0].trim(), url = p.slice(1).join('|').trim();
+        if (!url && /^https?:\/\//.test(label)) { url = label; }
+        return { label: label, url: url };
+      });
+    }
+    function repeater(el, rows, fields, addLabel) {
+      el.innerHTML = '<div class="wrap"><table><thead><tr>' + fields.map(function (f) { return '<th>' + f.label + '</th>'; }).join('') + '<th></th></tr></thead><tbody></tbody></table></div><p><button type="button" class="secondary add">' + (addLabel || 'Add row') + '</button></p>';
+      var tb = $('tbody', el);
+      function addRow(r) {
+        r = r || {}; var tr = document.createElement('tr'); tr._row = r;
+        tr.innerHTML = fields.map(function (f) {
+          var v = r[f.key];
+          if (f.type === 'links') return '<td><textarea placeholder="Label | https://link">' + esc(linksToText(v)) + '</textarea></td>';
+          if (f.type === 'textarea') return '<td><textarea>' + esc(v) + '</textarea></td>';
+          return '<td><input type="' + (f.type || 'text') + '" value="' + esc(v) + '" aria-label="' + esc(f.label) + '"' + (f.type === 'number' ? ' min="1" max="' + cfg.weeks + '" style="width:5em"' : ' style="width:100%"') + '></td>';
+        }).join('') + '<td><button type="button" class="danger" title="Remove" aria-label="Remove">&times;</button></td>';
+        $('.danger', tr).onclick = function () { tr.remove(); };
+        tb.appendChild(tr);
+      }
+      rows.forEach(addRow); $('.add', el).onclick = function () { addRow(); };
+      return function read() {
+        return $$('tr', tb).map(function (tr) {
+          var o = Object.assign({}, tr._row);
+          fields.forEach(function (f, i) {
+            var inp = tr.children[i].firstElementChild, v = inp.value;
+            o[f.key] = f.type === 'number' ? (+v || 1) : f.type === 'links' ? textToLinks(v) : v.trim();
+          });
+          return o;
+        });
+      };
+    }
+    var readAnn = repeater($('#ed-ann'), content.announcements, [{ key: 'date', label: 'Date', type: 'date' }, { key: 'text', label: 'Announcement' }], 'Add announcement');
+    var readAsg = repeater($('#ed-asg'), content.assignments, [{ key: 'week', label: 'Week', type: 'number' }, { key: 'task', label: 'Task' }, { key: 'course', label: 'Course' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'details', label: 'Instructions', type: 'textarea' }], 'Add assignment');
+    var readSched = repeater($('#ed-sched'), content.schedule || [], [{ key: 'day', label: 'Day' }, { key: 'course', label: 'Course (must match the module course name)' }, { key: 'mt', label: 'Mountain Time' }, { key: 'ghanaBefore', label: 'Ghana, before clock change' }, { key: 'ghanaAfter', label: 'Ghana, after clock change' }, { key: 'zoom', label: 'Zoom link', type: 'url' }], 'Add session');
+    $('#ed-clock').value = content.clockChange || '';
+    var readTests = repeater($('#ed-tests'), content.tests.map(function (t) { return { name: t }; }), [{ key: 'name', label: 'Milestone test' }], 'Add test');
+    var readCerts = repeater($('#ed-certs'), content.certifications.map(function (t) { return { name: t }; }), [{ key: 'name', label: 'Certification' }], 'Add certification');
+    var readRes = repeater($('#ed-res'), content.resources, [{ key: 'title', label: 'Title' }, { key: 'text', label: 'Description', type: 'textarea' }, { key: 'links', label: 'Links (one per line: Label | https://...)', type: 'links' }], 'Add resource card');
+    var readCon = repeater($('#ed-con'), content.contacts, [{ key: 'need', label: 'You need help with' }, { key: 'contact', label: 'Contact' }, { key: 'email', label: 'Email', type: 'email' }], 'Add contact');
+    $('#ed-typing').value = content.typingTestUrl || '';
+
+    /* weekly modules editor: each list is one item per line, fields split by | */
+    function lines(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
+    function fields(line, n) { var p = line.split('|').map(function (x) { return x.trim(); }); return p.length > n ? p.slice(0, n - 1).concat([p.slice(n - 1).join(' | ')]) : p; }
+    var WF = {
+      objectives: { label: 'Learning objectives (one per line)', to: function (w) { return w.objectives.join('\n'); }, from: lines },
+      sessions: { label: 'Live sessions (one per line: Course | Topic | point; point; point)', rows: 4,
+        to: function (w) { return w.sessions.map(function (x) { return [x.course, x.topic, (x.points || []).join('; ')].join(' | '); }).join('\n'); },
+        from: function (t) { return lines(t).map(function (l) { var f = fields(l, 3); return { course: f[0] || '', topic: f[1] || '', points: (f[2] || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean) }; }); } },
+      materials: { label: 'Materials (one per line: Type | Label | https://link). Types: Video, Reading, Practice, Slides', rows: 7,
+        to: function (w) { return w.materials.map(function (m) { return [m.type || 'Reading', m.label, m.url || ''].join(' | ').replace(/ \| $/, ''); }).join('\n'); },
+        from: function (t) { return lines(t).map(function (l) { var f = fields(l, 3); if (f.length === 1) return { type: 'Reading', label: f[0], url: '' }; return { type: f[0], label: f[1] || '', url: f[2] || '' }; }); } },
+      study: { label: 'Independent study plan (one per line: Day | Task | minutes)', rows: 6,
+        to: function (w) { return w.study.map(function (x) { return [x.day, x.task, x.mins || ''].join(' | '); }).join('\n'); },
+        from: function (t) { return lines(t).map(function (l) { var f = fields(l, 3); return { day: f[0] || '', task: f[1] || '', mins: +f[2] || 0 }; }); } },
+      terms: { label: 'Key terms (one per line: Term | Definition)', rows: 6,
+        to: function (w) { return w.terms.map(function (x) { return x.term + ' | ' + x.def; }).join('\n'); },
+        from: function (t) { return lines(t).map(function (l) { var f = fields(l, 2); return { term: f[0] || '', def: f[1] || '' }; }); } },
+      quiz: { label: 'Quiz (one per line: Question | option; option; option | number of the correct option | explanation)', rows: 6,
+        to: function (w) { return w.quiz.map(function (q) { return [q.q, (q.options || []).join('; '), (+q.answer || 0) + 1, q.explain || ''].join(' | '); }).join('\n'); },
+        from: function (t) { return lines(t).map(function (l) { var f = fields(l, 4), opts = (f[1] || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean);
+          return { q: f[0] || '', options: opts, answer: Math.max(0, Math.min(opts.length - 1, (parseInt(f[2], 10) || 1) - 1)), explain: f[3] || '' }; }); } }
+    };
+    var wk = content.weeks.slice(0, cfg.weeks); while (wk.length < cfg.weeks) wk.push(normWeek({}));
+    $('#ed-weeks').innerHTML = wk.map(function (w, i) {
+      return '<details><summary>Week ' + (i + 1) + ': ' + esc(w.title) + '</summary>' +
+        '<p><a href="module.html?week=' + (i + 1) + '" target="_blank">Open the live week ' + (i + 1) + ' page</a> <span class="muted">(shows saved content)</span></p>' +
+        '<div class="field"><label>Title</label><input data-w="' + i + '" data-f="title" value="' + esc(w.title) + '"></div>' +
+        '<div class="field"><label>Summary</label><textarea data-w="' + i + '" data-f="summary" rows="3">' + esc(w.summary) + '</textarea></div>' +
+        Object.keys(WF).map(function (k) { return '<div class="field"><label>' + WF[k].label + '</label><textarea data-w="' + i + '" data-f="' + k + '" rows="' + (WF[k].rows || 5) + '">' + esc(WF[k].to(w)) + '</textarea></div>'; }).join('') +
+        '<div class="field"><label>Milestone test notice (leave empty if none)</label><input data-w="' + i + '" data-f="test" value="' + esc(w.test) + '"></div>' +
+        '<div class="field"><label>Other notice (leave empty if none)</label><input data-w="' + i + '" data-f="note" value="' + esc(w.note) + '"></div></details>';
+    }).join('');
+
+    $('#save-content').onclick = async function () {
+      var weeks = wk.map(function (_, i) {
+        var get = function (f) { return $('[data-w="' + i + '"][data-f="' + f + '"]').value; }, o = { title: get('title').trim(), summary: get('summary').trim(), test: get('test').trim(), note: get('note').trim() };
+        Object.keys(WF).forEach(function (k) { o[k] = WF[k].from(get(k)); });
+        return o;
+      });
+      var assignments = readAsg().filter(function (a) { return a.task; }).map(function (a) {
+        if (!a.id) a.id = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        return a;
+      });
+      var next = {
+        announcements: readAnn().filter(function (a) { return a.text; }),
+        weeks: weeks, assignments: assignments,
+        tests: readTests().map(function (t) { return t.name; }).filter(Boolean),
+        certifications: readCerts().map(function (t) { return t.name; }).filter(Boolean),
+        resources: readRes().filter(function (r) { return r.title; }),
+        contacts: readCon().filter(function (c) { return c.need || c.contact; }),
+        typingTestUrl: $('#ed-typing').value.trim(),
+        schedule: readSched().filter(function (x) { return x.day && x.course; }),
+        clockChange: $('#ed-clock').value
+      };
+      var b = $('#save-content'); b.disabled = true;
+      try { await S.saveContent(next); content = Object.assign(content, next); content.weeks = content.weeks.map(normWeek); msg($('#content-msg'), 'Saved. The site now shows these changes.'); drawDash(); drawSubs(); }
+      catch (err) { msg($('#content-msg'), err.message, 'err'); }
+      b.disabled = false;
+    };
+
+    /* staff access */
+    var emails = await S.getStaffEmails();
+    $('#staff-emails').value = emails.join('\n');
+    if (S.mode === 'firebase') $('#staff-verify').classList.remove('hidden');
+    $('#save-staff').onclick = async function () {
+      var list = $('#staff-emails').value.split(/[\s,;]+/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+      var me = S.user().email.toLowerCase();
+      if (list.indexOf(me) < 0) { msg($('#staff-msg'), 'You cannot remove your own email address, or you would lose access to this page.', 'err'); return; }
+      try { await S.saveStaffEmails(list); msg($('#staff-msg'), 'Saved. People on this list get staff access the next time they sign in.'); await loadAll(); drawDash(); drawSubs(); }
+      catch (err) { msg($('#staff-msg'), err.message, 'err'); }
+    };
+  };
+
+  /* ---------- boot ---------- */
+  async function boot() {
+    renderChrome();
+    try { await S.init(); }
+    catch (e) {
+      var main = $('main');
+      main.insertAdjacentHTML('afterbegin', '<div class="msg err">Could not connect to the database: ' + esc(e.message) + '. Check your internet connection and the Firebase settings in js/config.js.</div>');
+    }
+    renderChrome();
+    var content = await S.getContent();
+    content.weeks = (content.weeks || []).slice(0, cfg.weeks).map(normWeek);
+    while (content.weeks.length < cfg.weeks) content.weeks.push(normWeek({}));
+    if (pages[page]) {
+      try { await pages[page](content); }
+      catch (e) { console.error(e); $('main').insertAdjacentHTML('afterbegin', '<div class="msg err">' + esc(e.message) + '</div>'); }
+    }
+  }
+  boot();
+})();

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Staff · MRP Internship Hub</title>
+<meta name="description" content="Weekly lessons, assignments, schedule, resources and support for Mountain River Partners interns.">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="staff">
+<header class="site-header" id="site-header"></header>
+<main>
+<h1 class="page-title">Staff</h1>
+<div class="tabs" role="tablist">
+<button class="on" data-tab="dashboard" type="button">Dashboard</button>
+<button data-tab="submissions" type="button">Submissions</button>
+<button data-tab="content" type="button">Edit site content</button>
+<button data-tab="access" type="button">Staff access</button>
+</div>
+
+<section class="tab on" id="dashboard">
+<div id="dash-msg"></div>
+<p class="row"><span id="dash-summary" style="margin-right:auto"></span> <button class="secondary" id="csv">Download CSV</button></p>
+<div class="wrap"><table id="dash-table"></table></div>
+<p class="muted">Click Edit to record attendance, milestone tests and notes. An intern is flagged when staff flag them, attendance falls below the threshold, or an assignment is past due and not submitted.</p>
+</section>
+
+<section class="tab" id="submissions">
+<p class="row"><span id="sub-count" style="margin-right:auto"></span>
+<label for="sub-filter" style="margin:0">Show</label>
+<select id="sub-filter"><option value="">All</option><option>Submitted</option><option>Reviewed</option><option>Needs revision</option></select></p>
+<div class="wrap"><table id="sub-table"></table></div>
+</section>
+
+<section class="tab" id="content">
+<p class="note">Changes appear on the site for everyone after you click <strong>Save all content</strong> at the bottom.</p>
+<h2>Announcements</h2><div id="ed-ann"></div>
+<h2>Assignments</h2><div id="ed-asg"></div>
+<h2>Weekly modules</h2><p class="muted">Open a week to edit its title, summary, objectives, sessions, materials, study plan, key terms and quiz.</p><div id="ed-weeks"></div>
+<h2>Live session schedule</h2><div id="ed-sched"></div>
+<div class="field" style="max-width:320px"><label for="ed-clock">Date Ghana times change (US clock change)</label><input id="ed-clock" type="date"></div>
+<h2>Milestone tests</h2><div id="ed-tests"></div>
+<h2>Certifications</h2><div id="ed-certs"></div>
+<h2>Resources</h2><div id="ed-res"></div>
+<h2>Support contacts</h2><div id="ed-con"></div>
+<h2>Typing test</h2><div class="field"><label for="ed-typing">Typing test website</label><input id="ed-typing" type="url" placeholder="https://..."></div>
+<div id="content-msg" aria-live="polite"></div>
+<p><button id="save-content">Save all content</button></p>
+</section>
+
+<section class="tab" id="access">
+<p>People whose email address is on this list get staff access (this page, all intern data, content editing). One email address per line.</p>
+<p class="note hidden" id="staff-verify">Each staff member must also confirm their email address (using the link sent when they created their account) before staff access turns on.</p>
+<textarea id="staff-emails" rows="6"></textarea>
+<div id="staff-msg" aria-live="polite"></div>
+<p><button id="save-staff">Save staff list</button></p>
+</section>
+
+<dialog id="record-dialog" aria-labelledby="record-title">
+<form id="record-form">
+<h2 id="record-title" style="margin-top:0"></h2>
+<label>Attendance (weeks present)</label>
+<div class="weeks-grid" id="record-weeks"></div>
+<label>Milestone tests passed</label>
+<div id="record-tests"></div>
+<label style="font-weight:400"><input type="checkbox" name="followUp"> Flag for follow-up</label>
+<div class="field"><label for="rec-notes">Staff notes (not shown to the intern)</label><textarea id="rec-notes" name="notes"></textarea></div>
+<div id="record-msg"></div>
+<p class="row"><button type="submit">Save</button> <button type="button" class="secondary" id="record-cancel">Cancel</button></p>
+</form>
+</dialog>
+</main>
+<footer id="site-footer"></footer>
+<script src="js/config.js"></script>
+<script src="js/curriculum.js"></script>
+<script src="js/content.js"></script>
+<script src="js/store.js"></script>
+<script src="js/explainers.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
