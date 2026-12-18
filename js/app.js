@@ -133,7 +133,7 @@
   }
   function fmtDay(t) { return new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function sessionWhen(content, s, t) {
-    return (t ? fmtDay(t) + ', ' : s.day + 's, ') + esc(s.mt) + ' Mountain Time (' + esc(ghanaTime(content, s, t || Date.now())) + ' Ghana)';
+      return (t ? fmtDay(t) + ', ' : s.day + 's, ') + esc(s.mt) + ' Mountain Time';
   }
   function nextSession(content) {
     var today = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()), best = null;
@@ -447,9 +447,9 @@
     var cc = content.clockChange ? parseDate(content.clockChange) : null;
     var before = cc ? 'Ghana, to ' + new Date(cc.getTime() - DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'Ghana';
     var after = cc ? 'Ghana, from ' + cc.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'Ghana (later)';
-    $('#schedule').innerHTML = '<tr><th>Day</th><th>Session (Zoom)</th><th>Mountain Time</th><th>' + esc(before) + '</th><th>' + esc(after) + '</th><th>Link</th></tr>' +
+        $('#schedule').innerHTML = '<tr><th>Day</th><th>Session (Zoom)</th><th>Mountain Time</th><th>Link</th></tr>' +
       (content.schedule || []).map(function (s) {
-        return '<tr><td>' + esc(s.day) + '</td><td>' + esc(s.course) + '</td><td>' + esc(s.mt) + '</td><td>' + esc(s.ghanaBefore) + '</td><td>' + esc(s.ghanaAfter) + '</td><td>' +
+              return '<tr><td>' + esc(s.day) + '</td><td>' + esc(s.course) + '</td><td>' + esc(s.mt) + '</td><td>' +
           (safeUrl(s.zoom) ? '<a href="' + esc(s.zoom) + '" target="_blank" rel="noopener">Join</a>' : '<span class="muted">Coming soon</span>') + '</td></tr>';
       }).join('');
     // Week-by-week calendar of topics.

@@ -56,7 +56,7 @@
       ],
       sessions: [
         session(QBO, 'Welcome to QuickBooks Online', ['What QuickBooks Online is and who uses it', 'Opening the test drive company', 'The dashboard, left menu, gear menu and + New button', 'Searching for transactions and customers']),
-        session(SOFT, 'Purpose, character and professionalism', ['Why you joined this internship: your personal goals', 'Character traits of a trusted professional', 'Programme guidelines and what is expected of you', 'Introducing yourself to the cohort']),
+                session(SOFT, 'Introduction to soft skills', ['What soft skills are and how they differ from technical skills', 'Why soft skills matter for working with others and career growth', 'Course structure: readings, skill discussions, action plans and reflection', 'Complete the pre-course self-assessment']),
         session(ACC, 'What is accounting?', ['Bookkeeping, accounting and auditing compared', 'Users of financial statements: owners, lenders, managers, government', 'Types of business: sole proprietorship, partnership, corporation', 'The accounting equation introduced'])
       ],
       reading: 'Learn Accounting for Free: Chapter 1, Introduction to accounting',
@@ -97,7 +97,7 @@
       ],
       sessions: [
         session(QBO, 'Company setup and the chart of accounts', ['Company settings: name, address, fiscal year', 'Account types and detail types in QuickBooks Online', 'Adding, editing and making accounts inactive', 'Why you should not delete accounts that have history']),
-        session(SOFT, 'Active listening and clear speaking', ['Hearing compared with listening', 'Asking clarifying questions', 'Summarising what you heard', 'Practice: listening in pairs']),
+                session(SOFT, 'Self Development', ['Commit to continuous learning and improvement', 'Seek feedback and coaching while developing new skills', 'Find reliable ways to learn unfamiliar information', 'Choose one action to develop a skill or habit']),
         session(ACC, 'The five account types', ['Assets, liabilities, equity, revenue and expenses', 'How revenue and expenses affect equity', 'The expanded accounting equation', 'Building a chart of accounts with account numbers'])
       ],
       reading: 'Learn Accounting for Free: Chapter 2, Accounts and the chart of accounts',
@@ -138,7 +138,7 @@
       ],
       sessions: [
         session(QBO, 'Customers and products/services', ['Adding customers and their contact details', 'Products compared with services and non-inventory items', 'Setting prices and income accounts on items', 'Filtering and searching the customer list']),
-        session(SOFT, 'Professional email and written communication', ['Subject lines that get read', 'Structure: greeting, purpose, details, action, sign-off', 'Tone and proof-reading', 'Replying to your TA and to clients']),
+                session(SOFT, 'Personal Effectiveness', ['Use time and energy effectively', 'Set priorities and focus on the critical few', 'Meet goals and commitments without wasting others’ time', 'Choose one action to improve personal effectiveness']),
         session(ACC, 'Debits and credits', ['Double-entry: every transaction has two sides', 'Debit means left, credit means right', 'Normal balances for each account type', 'T-account practice'])
       ],
       reading: 'Learn Accounting for Free: Chapter 3, Debits and credits',
@@ -179,7 +179,7 @@
       ],
       sessions: [
         session(QBO, 'Sales: invoices, receipts and payments', ['Creating and sending invoices', 'Sales receipts for immediate payment', 'Receiving payments against invoices', 'Recording bank deposits']),
-        session(SOFT, 'Time management and planning your week', ['Planning your six hours of independent study', 'Urgent compared with important', 'Beating procrastination', 'Using a calendar and a to-do list']),
+                session(SOFT, 'Listening', ['Practise attentive and active listening', 'Be patient and accurately restate others’ views', 'Attend to spoken words and non-verbal cues', 'Identify one listening habit to improve']),
         session(ACC, 'Recording transactions', ['Source documents: invoices, receipts, bank statements', 'Journal entry format: date, accounts, amounts, description', 'Posting to the general ledger', 'Running balances'])
       ],
       reading: 'Learn Accounting for Free: Chapter 4, The journal and the ledger',
@@ -220,7 +220,7 @@
       ],
       sessions: [
         session(QBO, 'Vendors and expenses', ['Adding vendors', 'Entering bills and paying bills', 'Expenses and cheques for immediate payments', 'The accounts payable aging report']),
-        session(SOFT, 'Integrity and ethics in finance', ['Why trust matters in bookkeeping', 'Keeping client data confidential', 'Handling mistakes honestly', 'Case studies']),
+                session(SOFT, 'Follow-Up and Initiative', ['Monitor progress on assignments and commitments', 'Complete work on time with little supervision', 'Take action when opportunities or problems arise', 'Practise one follow-up or initiative action']),
         session(ACC, 'The trial balance', ['Preparing a trial balance from the ledger', 'What a balanced trial balance proves and does not prove', 'Common errors: transposition, omission, wrong account', 'Finding and correcting errors'])
       ],
       reading: 'Learn Accounting for Free: Chapter 5, The trial balance',
@@ -261,7 +261,7 @@
       ],
       sessions: [
         session(QBO, 'Banking: bank feeds and categorising', ['Connecting bank and credit card accounts', 'The For Review and Categorised tabs', 'Matching compared with adding transactions', 'Creating bank rules']),
-        session(SOFT, 'Teamwork and collaboration', ['Roles in a team', 'Sharing work and giving credit', 'Working across time zones', 'Group exercise']),
+                session(SOFT, 'Confidence', ['Recognise your capabilities and choose an effective approach', 'Build confidence in decisions and opinions', 'Respond constructively to challenging tasks', 'Identify one way to strengthen confidence']),
         session(ACC, 'Adjusting entries', ['Accrual basis compared with cash basis', 'Accrued revenues and accrued expenses', 'Prepaid expenses and unearned revenue', 'Depreciation basics (straight-line)'])
       ],
       reading: 'Learn Accounting for Free: Chapter 6, Adjusting entries',
@@ -302,7 +302,7 @@
       ],
       sessions: [
         session(QBO, 'Reconciling accounts', ['Why you should reconcile every month', 'Reconciling a bank account step by step', 'Fixing discrepancies', 'Reconciliation reports']),
-        session(SOFT, 'Receiving feedback and a growth mindset', ['Fixed compared with growth mindset', 'Listening to feedback without becoming defensive', 'Turning feedback into an action plan', 'Giving feedback kindly']),
+                session(SOFT, 'Being a Quick Study and Adaptability', ['Learn and apply new information quickly', 'Build on existing knowledge to solve unfamiliar tasks', 'Adjust routines and behaviour when circumstances change', 'Choose one action to practise quick learning or adaptability']),
         session(ACC, 'Preparing financial statements', ['The income statement', 'The statement of owner’s equity', 'The balance sheet', 'How the statements connect, and milestone test review'])
       ],
       reading: 'Learn Accounting for Free: Chapter 7, Financial statements',
@@ -344,7 +344,7 @@
       ],
       sessions: [
         session(QBO, 'Reports', ['Profit and Loss, Balance Sheet, A/R and A/P aging', 'Changing date ranges, columns and filters', 'Saving customised reports', 'Exporting to Excel and PDF']),
-        session(SOFT, 'Problem-solving and critical thinking', ['Defining the real problem', 'Gathering facts before deciding', 'Generating and comparing options', 'Case study']),
+                session(SOFT, 'Effective Communicator', ['Communicate clearly, thoroughly, concisely and on time', 'Adapt communication to the audience', 'Practise effective speaking and presentation skills', 'Choose one communication action to practise']),
         session(ACC, 'Closing entries and the accounting cycle', ['Temporary compared with permanent accounts', 'Closing revenue, expenses and drawings', 'The post-closing trial balance', 'The full accounting cycle, from start to finish'])
       ],
       reading: 'Learn Accounting for Free: Chapter 8, Closing entries',
@@ -386,7 +386,7 @@
       ],
       sessions: [
         session(QBO, 'Sales tax', ['Turning on sales tax', 'Tax rates and tax agencies', 'Taxable and non-taxable items and customers', 'The sales tax liability report and recording payments']),
-        session(SOFT, 'Customer service and client relationships', ['What clients value', 'Responding to questions and complaints', 'Setting expectations and following up', 'Role-play']),
+                session(SOFT, 'Interpersonal Savvy', ['Build rapport and constructive relationships with different people', 'Use diplomacy, tact and respect', 'Listen and value others’ perspectives', 'Practise responding calmly in a difficult interaction']),
         session(ACC, 'Cash and internal controls', ['Internal controls: segregation of duties, authorisation, documentation', 'Bank reconciliation: deposits in transit, outstanding checks, bank fees', 'The petty cash fund', 'Fraud red flags'])
       ],
       reading: 'Learn Accounting for Free: Chapter 9, Cash and internal controls',
@@ -427,7 +427,7 @@
       ],
       sessions: [
         session(QBO, 'Payroll and contractors overview', ['Employees compared with contractors', 'Payroll setup overview', 'Paying contractors and tracking them for 1099 forms', 'Payroll reports']),
-        session(SOFT, 'Remote work and virtual meeting etiquette', ['Preparing your space and technology', 'Camera, microphone and chat etiquette', 'Being visible and engaged when working remotely', 'Managing time zones']),
+                session(SOFT, 'Remote work and virtual meeting etiquette', ['Prepare your workspace and technology', 'Use professional camera, microphone and chat etiquette', 'Stay engaged and communicate reliably while working remotely', 'Coordinate work across time zones']),
         session(ACC, 'Accounts receivable and payable', ['Credit sales and collections', 'Aging of receivables', 'Bad debts: allowance compared with direct write-off', 'Managing payables and payment terms'])
       ],
       reading: 'Learn Accounting for Free: Chapter 10, Receivables and payables',
@@ -468,7 +468,7 @@
       ],
       sessions: [
         session(QBO, 'Inventory and purchase orders', ['Turning on inventory tracking', 'Inventory items, quantity on hand and reorder points', 'Purchase orders and converting them to bills', 'Inventory valuation reports']),
-        session(SOFT, 'Emotional intelligence and managing stress', ['The parts of emotional intelligence', 'Noticing your own reactions', 'Empathy with colleagues and clients', 'Healthy habits for busy seasons']),
+                session(SOFT, 'Emotional intelligence and managing stress', ['Recognise emotions and their effect on decisions', 'Respond thoughtfully under pressure', 'Practise empathy with colleagues and clients', 'Use healthy habits to manage stress']),
         session(ACC, 'Inventory', ['Merchandising compared with service businesses', 'Perpetual and periodic systems', 'FIFO, LIFO and weighted average', 'Cost of goods sold and gross profit'])
       ],
       reading: 'Learn Accounting for Free: Chapter 11, Inventory',
@@ -509,7 +509,7 @@
       ],
       sessions: [
         session(QBO, 'Journal entries, recurring transactions and closing the books', ['Journal entries in QuickBooks Online', 'Recurring transaction templates', 'Setting a closing date and password', 'Using the audit log']),
-        session(SOFT, 'Leadership and serving others', ['Leading without a title', 'Servant leadership', 'Taking responsibility', 'Encouraging others']),
+                session(SOFT, 'Leadership and serving others', ['Lead through service and responsibility', 'Support shared goals without needing a formal title', 'Encourage and develop others', 'Identify one opportunity to serve or lead']),
         session(ACC, 'Payroll and current liabilities', ['Gross pay and net pay', 'Employee withholdings and employer payroll taxes', 'Recording payroll journal entries', 'Other current liabilities: sales tax payable, short-term notes'])
       ],
       reading: 'Learn Accounting for Free: Chapter 12, Payroll and current liabilities',
@@ -550,7 +550,7 @@
       ],
       sessions: [
         session(QBO, 'QuickBooks milestone test and Certification Level 1 preparation', ['Milestone test overview', 'Review: sales, expenses, banking and reports', 'Certification exam format', 'Practice questions']),
-        session(SOFT, 'Presentation skills', ['Knowing your audience and purpose', 'Structure: open, three points, close', 'Voice, pace and body language', 'Practice presentations']),
+                session(SOFT, 'CV, LinkedIn and interviewing', ['Identify skills and experience employers seek', 'Present experience clearly in a CV and LinkedIn profile', 'Prepare concise examples for common interview questions', 'Practise an interview response']),
         session(ACC, 'Fixed assets and long-term liabilities', ['Capitalising compared with expensing', 'Depreciation methods: straight-line and declining balance', 'Disposing of assets', 'Loans: principal and interest'])
       ],
       reading: 'Learn Accounting for Free: Chapter 13, Long-term assets and liabilities',
@@ -592,7 +592,7 @@
       ],
       sessions: [
         session(QBO, 'Classes, locations, projects and budgets', ['Turning on class and location tracking', 'Projects for job costing', 'Creating a budget and running Budget vs Actuals', 'Certification Level 2 preparation']),
-        session(SOFT, 'CV, LinkedIn and interviewing', ['What employers look for in a bookkeeper', 'Writing your CV and LinkedIn summary', 'Common interview questions', 'Mock interviews']),
+                session(SOFT, 'Career planning and teaching others', ['Set career goals and identify next steps', 'Find mentors and learning opportunities', 'Reinforce learning by teaching others', 'Reflect on progress and celebrate success']),
         session(ACC, 'Analysing financial statements', ['Statement of cash flows basics', 'Liquidity: current ratio and quick ratio', 'Profitability: gross margin and net margin', 'Explaining results to a business owner'])
       ],
       reading: 'Learn Accounting for Free: Chapter 14, Financial statement analysis',
@@ -633,7 +633,7 @@
       ],
       sessions: [
         session(QBO, 'Clean-up, review and certification plan', ['Common file clean-up issues', 'Review of the key workflows', 'Booking your certification exam', 'Using BookSmartsPro after the programme']),
-        session(SOFT, 'Career planning and teaching others', ['Setting six-month and one-year goals', 'Finding a mentor', 'Learning by teaching', 'Celebrating your progress']),
+                session(SOFT, 'Presentation Skills and Share Success', ['Plan a short presentation for a clear audience and purpose', 'Organise key learning into a concise story', 'Practise voice, pace and confident delivery', 'Share internship successes and one lesson learned']),
         session(ACC, 'Month-end close and course review', ['Month-end close checklist', 'Review of the accounting cycle', 'Ethics and professional standards recap', 'Course wrap-up'])
       ],
       reading: 'Month-end close checklist (one page)',
