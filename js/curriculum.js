@@ -550,7 +550,7 @@
       ],
       sessions: [
         session(QBO, 'QuickBooks milestone test and Certification Level 1 preparation', ['Milestone test overview', 'Review: sales, expenses, banking and reports', 'Certification exam format', 'Practice questions']),
-                session(SOFT, 'CV, LinkedIn and interviewing', ['Identify skills and experience employers seek', 'Present experience clearly in a CV and LinkedIn profile', 'Prepare concise examples for common interview questions', 'Practise an interview response']),
+                                        session(SOFT, 'Soft Skills Presentation', ['Prepare and deliver a presentation on a soft-skills topic']),
         session(ACC, 'Fixed assets and long-term liabilities', ['Capitalising compared with expensing', 'Depreciation methods: straight-line and declining balance', 'Disposing of assets', 'Loans: principal and interest'])
       ],
       reading: 'Learn Accounting for Free: Chapter 13, Long-term assets and liabilities',
@@ -592,7 +592,7 @@
       ],
       sessions: [
         session(QBO, 'Classes, locations, projects and budgets', ['Turning on class and location tracking', 'Projects for job costing', 'Creating a budget and running Budget vs Actuals', 'Certification Level 2 preparation']),
-                session(SOFT, 'Career planning and teaching others', ['Set career goals and identify next steps', 'Find mentors and learning opportunities', 'Reinforce learning by teaching others', 'Reflect on progress and celebrate success']),
+                                session(SOFT, 'Soft Skills Presentation', ['Prepare and deliver a presentation on a soft-skills topic']),
         session(ACC, 'Analysing financial statements', ['Statement of cash flows basics', 'Liquidity: current ratio and quick ratio', 'Profitability: gross margin and net margin', 'Explaining results to a business owner'])
       ],
       reading: 'Learn Accounting for Free: Chapter 14, Financial statement analysis',
@@ -634,6 +634,7 @@
       sessions: [
         session(QBO, 'Clean-up, review and certification plan', ['Common file clean-up issues', 'Review of the key workflows', 'Booking your certification exam', 'Using BookSmartsPro after the programme']),
                 session(SOFT, 'Presentation Skills and Share Success', ['Plan a short presentation for a clear audience and purpose', 'Organise key learning into a concise story', 'Practise voice, pace and confident delivery', 'Share internship successes and one lesson learned']),
+
         session(ACC, 'Month-end close and course review', ['Month-end close checklist', 'Review of the accounting cycle', 'Ethics and professional standards recap', 'Course wrap-up'])
       ],
       reading: 'Month-end close checklist (one page)',
