@@ -15,10 +15,11 @@
 <main>
 <h1 class="page-title">Staff</h1>
 <div class="tabs" role="tablist">
-<button class="on" data-tab="dashboard" type="button">Dashboard</button>
+<button class="on" data-tab="dashboard" type="button">Dashboard</button><button data-tab="operations" type="button">Operations tracker</button>
 <button data-tab="submissions" type="button">Submissions</button>
 <button data-tab="content" type="button">Edit site content</button>
-<button data-tab="access" type="button">Staff access</button>
+<button data-tab="people" type="button">People &amp; Assignments</button>
+<button data-tab="access" type="button">Access guide</button>
 </div>
 
 <section class="tab on" id="dashboard">
@@ -28,10 +29,13 @@
 <p class="muted">Click Edit to record attendance, milestone tests and notes. An intern is flagged when staff flag them, attendance falls below the threshold, or an assignment is past due and not submitted.</p>
 </section>
 
-<section class="tab" id="submissions">
+<section class="tab" id="operations"><iframe id="operations-frame" src="operations-dashboard.html" title="Interactive MRP operations tracker" style="width:100%;height:1180px;border:0;border-radius:12px;background:#f5f7fb"></iframe></section><section class="tab" id="submissions">
 <p class="row"><span id="sub-count" style="margin-right:auto"></span>
+<label for="sub-course-filter" style="margin:0">Course</label>
+<select id="sub-course-filter"><option value="All">All courses</option></select>
 <label for="sub-filter" style="margin:0">Show</label>
 <select id="sub-filter"><option value="">All</option><option>Submitted</option><option>Reviewed</option><option>Needs revision</option></select></p>
+<p class="muted">Course and status filters narrow the submissions available to your staff role. They do not grant access to other interns or courses.</p>
 <div class="wrap"><table id="sub-table"></table></div>
 </section>
 
@@ -52,11 +56,33 @@
 </section>
 
 <section class="tab" id="access">
-<p>People whose email address is on this list get staff access (this page, all intern data, content editing). One email address per line.</p>
-<p class="note hidden" id="staff-verify">Each staff member must also confirm their email address (using the link sent when they created their account) before staff access turns on.</p>
-<textarea id="staff-emails" rows="6"></textarea>
-<div id="staff-msg" aria-live="polite"></div>
-<p><button id="save-staff">Save staff list</button></p>
+<h2>Staff roles and access</h2>
+<p class="note"><strong>Prototype status:</strong> Role boundaries below describe the intended model. The live database is not connected, and Firestore security rules are intentionally deferred. This browser demo does not provide secure role enforcement.</p>
+<p class="note"><strong>Recommended administration:</strong> only the Hub Administrator, Managers, and Internship Coordinators should manage staff access and TA-to-intern assignments. Keep high-privilege appointments with the Administrator: only the Administrator should grant or remove Administrator, Manager, or Coordinator roles. Managers and Coordinators can manage Instructor/TA accounts, course scopes, and intern assignments.</p>
+<div class="wrap"><table><thead><tr><th>Role</th><th>Intern records</th><th>Content editing</th><th>Leadership reporting</th><th>Manage staff / assignments</th></tr></thead><tbody><tr><td>Administrator</td><td>All records</td><td>All programme content</td><td>All programmes; aggregate by default</td><td>All roles and assignments; only role allowed to appoint or remove Administrators, Managers, and Coordinators</td></tr><tr><td>Manager</td><td>All records when operationally needed</td><td>All programme content</td><td>All cohorts, aggregate by default</td><td>Manage Instructor/TA roles, course scopes, and intern assignments</td></tr><tr><td>Internship Coordinator</td><td>All assigned programme/cohort records</td><td>All programme content; manage staff assignments</td><td>Operational and cohort reporting</td><td>Manage Instructor/TA roles, course scopes, and intern assignments</td></tr><tr><td>Instructor</td><td>Course-specific progress and submissions</td><td>Assigned course resources and lessons</td><td>Course-level summary</td><td>No</td></tr><tr><td>Teaching Assistant (TA)</td><td>Only interns assigned to that TA</td><td>No global editing; review/feedback for assigned interns</td><td>Assigned-intern view</td><td>No</td></tr></tbody></table></div>
+<p class="muted">Manage the staff allowlist and assignments in <strong>People &amp; Assignments</strong>. Production access must be enforced by Firebase Authentication and Firestore rules.</p>
+</section>
+
+<section class="tab" id="people">
+<h2>People &amp; Assignments</h2>
+<p class="note"><strong>Local prototype data:</strong> changes are saved only in this browser. This screen demonstrates the proposed workflow and Firestore-shaped IDs; it does not grant real permissions. Core Firestore rules and shared storage are a later implementation stage.</p>
+<div class="field" style="max-width:420px"><label for="people-cohort">Working cohort</label><select id="people-cohort"><option value="cohort-13">Cohort 13 · Historical</option><option value="cohort-14">Cohort 14 · Planning</option><option value="cohort-15">Cohort 15 · Planning</option></select></div>
+<div id="cohort-panel"></div>
+<h3>Cohort roster</h3><p class="muted">Existing accounts can be enrolled directly. Removing a learner ends their cohort membership while retaining historical assignment records.</p><div class="wrap"><table id="cohort-roster-table"></table></div>
+<form id="cohort-roster-form" class="row"><select name="intern" aria-label="Existing account to enroll"></select><button>Enroll existing account</button></form>
+<h3>Invite a new participant</h3><p class="muted">The live version should email a one-time, expiring invitation tied to this cohort. This demo only displays a sample link; it cannot securely enroll another browser or send email.</p>
+<form id="cohort-invite-form" class="row"><input name="email" type="email" required placeholder="Participant email" aria-label="Participant email"><button>Create demo invitation link</button></form>
+<div class="wrap"><table id="cohort-invites-table"></table></div>
+<h3>Staff &amp; roles</h3><p class="muted">Admin, Managers, and Coordinators maintain this list. Only an Administrator should grant or remove those three power roles. TA attendance responsibilities remain available within their assigned intern scope.</p>
+<div class="wrap"><table id="people-staff-table"></table></div>
+<form id="people-staff-form" class="row"><input name="name" required placeholder="Staff name" aria-label="Staff name"><input name="email" type="email" required placeholder="Email" aria-label="Staff email"><select name="role" aria-label="Role"><option>Teaching Assistant</option><option>Instructor</option></select><button>Add staff member</button></form>
+<h3>Staff sign-in allowlist</h3><p class="muted">Prototype list only. Adding an address here does not create an account or secure access; real access will require verified accounts and server-enforced roles.</p><textarea id="staff-emails" rows="4" aria-label="Staff emails, one per line"></textarea><p><button id="save-staff">Save allowlist in this browser</button> <span id="staff-msg" aria-live="polite"></span></p>
+<h3>Intern-to-TA and instructor-to-course assignments</h3>
+<p class="muted">Assignments are cohort-specific and use stable user and course IDs. Cohort 13 is shown as historical; Cohort 15 starts with no roster or assignments.</p>
+<div class="wrap"><table id="people-assignment-table"></table></div>
+<form id="people-assignment-form" class="row"><select name="intern" required aria-label="Intern"></select><select name="ta" required aria-label="Teaching Assistant"></select><select name="course" required aria-label="Course"><option>Bookkeeping/Accounting</option><option>QuickBooks</option><option>Disciple Soft Skills</option></select><select name="instructor" required aria-label="Instructor"></select><button>Save assignment</button></form>
+<div id="people-msg" aria-live="polite"></div>
+<p class="note">The existing Dashboard, Submissions, and Operations tracker still display the current legacy demo dataset. Cohort-specific filtering of those records, invitation validation, plus secure role scopes, belongs in the shared Firestore migration. This screen presents the workflow without implying that access is already enforced.</p>
 </section>
 
 <dialog id="record-dialog" aria-labelledby="record-title">
