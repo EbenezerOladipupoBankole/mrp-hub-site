@@ -157,11 +157,14 @@
   var NAV = [['index', 'Home'], ['about', 'About'], ['learning', 'Learning'], ['assignments', 'Assignments'],
     ['schedule', 'Schedule'], ['resources', 'Resources'], ['support', 'Support']];
   var page = document.body.getAttribute('data-page');
+  function isStaffUser(u) { return !!u && ['staff', 'admin', 'manager', 'coordinator'].indexOf(u.role) >= 0; }
 
   function renderChrome() {
     var u = S.user && S.user(), links = NAV.slice();
     if (u && u.role === 'intern') links.push(['progress', 'My progress']);
-    if (u && u.role === 'staff') links.push(['staff', 'Staff']);
+    if (u && u.role === 'instructor') links.push(['instructor', 'Instructor view']);
+    if (u && u.role === 'ta') links.push(['ta', 'TA workspace']);
+    if (u && ['staff', 'admin', 'manager', 'coordinator'].indexOf(u.role) >= 0) links.push(['staff', 'Staff']);
     var html = links.map(function (l) {
       return '<a href="' + l[0] + '.html"' + (l[0] === page || (page === 'module' && l[0] === 'learning') ? ' class="on" aria-current="page"' : '') + '>' + l[1] + '</a>';
     }).join('');
@@ -175,7 +178,7 @@
     var b = '';
     if (S.mode === 'demo') {
       b += '<div class="demo-banner"><strong>Demo mode:</strong> accounts and data are saved only in this browser. ' +
-        'Try <code>staff@demo.test</code> or <code>intern@demo.test</code> with password <code>demo1234</code>. ' +
+        'Demo roles: <code>admin@demo.test</code>, <code>manager@demo.test</code>, <code>coordinator@demo.test</code>, <code>ta@demo.test</code>, both course instructors, or <code>intern@demo.test</code> · password <code>demo1234</code>. ' +
         '<a href="#" id="reset-demo">Reset demo data</a></div>';
     } else if (u && !u.verified) {
       b += '<div class="demo-banner">Please confirm your email address using the link we sent you, then sign in again. <a href="#" id="resend">Resend email</a></div>';
@@ -197,9 +200,17 @@
       main.innerHTML = '<div class="auth-box card"><h2>Please sign in</h2><p>You need to sign in to see this page.</p><a class="btn" href="login.html?next=' + page + '.html">Sign in</a></div>';
       return false;
     }
-    if (role === 'staff' && u.role !== 'staff') {
+    if (role === 'staff' && ['staff', 'admin', 'manager', 'coordinator'].indexOf(u.role) < 0) {
       main.innerHTML = '<div class="auth-box card"><h2>Staff only</h2><p>This page is for coordinators and Teaching Assistants. If you are staff, ask a coordinator to add your email address under <em>Staff &rarr; Staff access</em>' +
         (S.mode === 'firebase' && !u.verified ? ', and confirm your email address first' : '') + '.</p></div>';
+      return false;
+    }
+    if (role === 'instructor' && u.role !== 'instructor') {
+      main.innerHTML = '<div class="auth-box card"><h2>Instructor access only</h2><p>This course view is available to instructor demo accounts assigned to a course.</p><a class="btn" href="login.html">Sign in with an instructor account</a></div>';
+      return false;
+    }
+    if (role === 'ta' && u.role !== 'ta') {
+      main.innerHTML = '<div class="auth-box card"><h2>TA access only</h2><p>This workspace is limited to the interns and cohorts assigned to a Teaching Assistant.</p><a class="btn" href="login.html">Sign in with the TA demo account</a></div>';
       return false;
     }
     return true;
@@ -286,7 +297,9 @@
     var running = Date.now() >= START && Date.now() <= END, wkNow = Math.max(1, Math.min(cfg.weeks, currentWeek()));
     var learnBtn = running ? '<a class="btn gold" href="module.html?week=' + wkNow + '">Continue with week ' + wkNow + '</a>' : '<a class="btn gold" href="learning.html">Explore the weekly modules</a>';
     $('#hero-cta').innerHTML = !u ? learnBtn + ' <a class="btn ghost" href="login.html">Sign in</a>'
-      : u.role === 'staff' ? '<a class="btn gold" href="staff.html">Open the staff dashboard</a> <a class="btn ghost" href="learning.html">Weekly modules</a>'
+      : u.role === 'instructor' ? '<a class="btn gold" href="instructor.html">Open your course workspace</a> <a class="btn ghost" href="learning.html">Weekly modules</a>'
+        : u.role === 'ta' ? '<a class="btn gold" href="ta.html">Open your TA workspace</a> <a class="btn ghost" href="learning.html">Weekly modules</a>'
+        : u.role !== 'intern' ? '<a class="btn gold" href="staff.html">Open the staff dashboard</a> <a class="btn ghost" href="learning.html">Weekly modules</a>'
         : learnBtn + ' <a class="btn ghost" href="progress.html">My progress</a>';
     var n = currentWeek(), w = $('#week');
     if (Date.now() < START) w.innerHTML = 'The programme starts on ' + fmtDate(cfg.programmeStart) + '. <a href="module.html?week=1">Preview Week 1</a>.';
@@ -408,7 +421,9 @@
       '<h2>Assignment</h2>' + (tasks.length ? tasks.map(function (a) {
         var s = subs[a.id], action;
         if (!u) action = '<a class="btn" href="login.html?next=assignments.html">Sign in to submit</a>';
-        else if (u.role === 'staff') action = '<a class="btn secondary" href="staff.html#submissions">Review submissions</a>';
+        else if (u.role === 'instructor') action = '<a class="btn secondary" href="instructor.html">Open course workspace</a>';
+        else if (u.role === 'ta') action = '<a class="btn secondary" href="ta.html">Open assigned intern workspace</a>';
+        else if (isStaffUser(u)) action = '<a class="btn secondary" href="staff.html#submissions">Review submissions</a>';
         else action = (s ? statusPill(s.status) + ' ' : '') + '<a class="btn' + (s ? ' secondary' : '') + '" href="assignments.html">' + (s ? 'Resubmit' : 'Submit') + ' on the Assignments page</a>' +
           (s && s.feedback ? '<p><strong>Feedback:</strong> ' + esc(s.feedback) + '</p>' : '');
         return '<div class="card"><div class="muted">' + esc(a.course) + ' · due ' + (fmtDate(a.due) || '–') + '</div><h3>' + esc(a.task) + '</h3>' +
@@ -507,7 +522,9 @@
         (list.length ? list.map(function (a) {
           var cell;
           if (!u) cell = '<a href="login.html?next=assignments.html">Sign in to submit</a>';
-          else if (u.role === 'staff') cell = '<a href="staff.html">Review on Staff page</a>';
+          else if (u.role === 'instructor') cell = '<a href="instructor.html">Open course workspace</a>';
+          else if (u.role === 'ta') cell = '<a href="ta.html">Open assigned intern workspace</a>';
+          else if (isStaffUser(u)) cell = '<a href="staff.html">Review on Staff page</a>';
           else if (subs[a.id]) cell = statusPill(subs[a.id].status) + ' <button class="secondary" data-submit="' + esc(a.id) + '">Resubmit</button>';
           else cell = '<button data-submit="' + esc(a.id) + '">Submit</button>' + (isPast(a.due) ? ' ' + pill('Late', 'bad') : '');
           return '<tr><td><a href="module.html?week=' + esc(a.week) + '">' + esc(a.week) + '</a></td><td><strong>' + esc(a.task) + '</strong>' + (a.details ? '<br><span class="muted">' + esc(a.details) + '</span>' : '') + '</td><td>' + esc(a.course) + '</td><td>' + (fmtDate(a.due) || '&ndash;') + '</td><td>' + cell + '</td></tr>';
@@ -560,6 +577,92 @@
     $('#wpm').onkeydown = function (e) { if (e.key === 'Enter') $('#add').click(); };
   };
 
+  pages.ta = async function (content) {
+    if (!gate('ta')) return;
+    var user = S.user(), peopleDemo = null;
+    try { peopleDemo = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
+    var assigned = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.taId === user.uid && a.status !== 'Ended'; }) : [];
+    if (!peopleDemo) assigned = [{ id: 'ta-a-c13', cohortId: 'cohort-13', internUid: 'u_a', taId: user.uid, courseId: 'bookkeeping-accounting' }, { id: 'ta-b-c13', cohortId: 'cohort-13', internUid: 'u_b', taId: user.uid, courseId: 'quickbooks' }];
+    var ids = [], cohortIds = [], courseIds = [];
+    assigned.forEach(function (a) { if (ids.indexOf(a.internUid) < 0) ids.push(a.internUid); if (cohortIds.indexOf(a.cohortId) < 0) cohortIds.push(a.cohortId); if (courseIds.indexOf(a.courseId) < 0) courseIds.push(a.courseId); });
+    var loaded = await Promise.all([S.listInterns(), S.allRecords(), S.allSubmissions()]);
+    var interns = loaded[0].filter(function (i) { return ids.indexOf(i.uid) >= 0; }), records = loaded[1] || {}, submissions = loaded[2].filter(function (s) { return ids.indexOf(s.uid) >= 0; });
+    var cohortName = function (id) { var c = peopleDemo && peopleDemo.cohorts && peopleDemo.cohorts.filter(function (x) { return x.id === id; })[0]; return c ? c.name : id.replace('cohort-', 'Cohort '); };
+    $('#ta-content').innerHTML = '<p class="note"><strong>TA scope demonstration:</strong> ' + esc(user.name) + ' · assigned cohorts: ' + (cohortIds.map(cohortName).map(esc).join(', ') || 'none') + '. Attendance and submissions below are limited to the demo assignment list. This browser-side filter is not production security.</p>' +
+      '<h2>My assigned interns</h2><div class="wrap"><table id="ta-roster"><tr><th>Intern</th><th>Cohort</th><th>Assigned course(s)</th><th>Attendance</th><th>Submissions</th><th>Follow-up</th><th></th></tr></table></div>' +
+      '<h2>Assigned interns’ submissions</h2><p class="row"><label for="ta-course-filter">Course</label><select id="ta-course-filter"><option value="All">All courses</option></select><label for="ta-status-filter">Status</label><select id="ta-status-filter"><option value="All">All statuses</option><option>Submitted</option><option>Reviewed</option><option>Needs revision</option></select></p><div class="wrap"><table id="ta-submissions"></table></div><div id="ta-sub-msg" aria-live="polite"></div>';
+    var rosterRows = [];
+    assigned.forEach(function (a) { if (!rosterRows.some(function (r) { return r.uid === a.internUid && r.cohortId === a.cohortId; })) rosterRows.push({ uid: a.internUid, cohortId: a.cohortId }); });
+    var courseName = function (id) { return ({ 'bookkeeping-accounting': 'Bookkeeping/Accounting', 'quickbooks': 'QuickBooks', 'disciple-soft-skills': 'Disciple Soft Skills' })[id] || id; };
+    function submissionCourse(s) { var a = content.assignments.filter(function (x) { return x.id === s.assignmentId; })[0]; return a && a.course || 'Unassigned'; }
+    var taCourse = $('#ta-course-filter'), allCourses = [];
+    content.assignments.forEach(function (a) { if (a.course && allCourses.indexOf(a.course) < 0) allCourses.push(a.course); });
+    allCourses.sort().forEach(function (c) { var op = document.createElement('option'); op.value = c; op.textContent = c; taCourse.appendChild(op); });
+    function drawTARoster() {
+      $('#ta-roster').innerHTML = '<tr><th>Intern</th><th>Cohort</th><th>Assigned course(s)</th><th>Attendance</th><th>Submissions</th><th>Follow-up</th><th></th></tr>' + (rosterRows.length ? rosterRows.map(function (r) {
+        var i = interns.filter(function (x) { return x.uid === r.uid; })[0], rec = records[r.uid] || {}, stat = attendanceStats(rec), courseLabels = assigned.filter(function (a) { return a.internUid === r.uid && a.cohortId === r.cohortId; }).map(function (a) { return courseName(a.courseId); });
+        return '<tr><td>' + esc(i ? i.name : r.uid) + '</td><td>' + esc(cohortName(r.cohortId)) + '</td><td>' + esc(courseLabels.join(', ')) + '</td><td>' + (stat.held ? stat.pct + '%' : 'Not recorded') + '</td><td>' + submissions.filter(function (s) { return s.uid === r.uid; }).length + '</td><td>' + (rec.followUp ? pill('Follow-up', 'bad') : pill('Clear', 'ok')) + '</td><td><button class="secondary" data-attendance="' + esc(r.uid) + '">Record attendance</button></td></tr>';
+      }).join('') : '<tr><td colspan="7">No interns are assigned to this TA account in the demo assignment list.</td></tr>');
+    }
+    function drawTASubmissions() {
+      var course = taCourse.value, status = $('#ta-status-filter').value;
+      var list = submissions.filter(function (s) { return (course === 'All' || submissionCourse(s) === course) && (status === 'All' || s.status === status); }).sort(function (a,b) { return a.submittedAt < b.submittedAt ? 1 : -1; });
+      $('#ta-submissions').innerHTML = '<tr><th>Intern</th><th>Course</th><th>Assignment</th><th>Submitted</th><th>Work</th><th>Status and feedback</th></tr>' + (list.length ? list.map(function (s) {
+        var i = interns.filter(function (x) { return x.uid === s.uid; })[0];
+        return '<tr data-ta-sub="' + esc(s.id) + '"><td>' + esc(i ? i.name : s.name) + '</td><td>' + esc(submissionCourse(s)) + '</td><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) + '</td><td>' + linkHtml('Open', s.link) + '</td><td><select aria-label="Status">' + ['Submitted','Reviewed','Needs revision'].map(function (v) { return '<option' + (s.status === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select><textarea aria-label="Feedback" placeholder="Feedback for the intern" style="min-height:60px;margin-top:6px">' + esc(s.feedback || '') + '</textarea><button class="save-ta-sub">Save review</button></td></tr>';
+      }).join('') : '<tr><td colspan="6">No submissions match this TA’s assignments and filters.</td></tr>');
+    }
+    drawTARoster(); drawTASubmissions();
+    $('#ta-course-filter').onchange = drawTASubmissions; $('#ta-status-filter').onchange = drawTASubmissions;
+    var dialog = $('#ta-attendance-dialog'), attendanceForm = $('#ta-attendance-form'), editingUid = null;
+    $('#ta-roster').onclick = function (e) {
+      var uid = e.target.getAttribute && e.target.getAttribute('data-attendance'); if (!uid) return;
+      editingUid = uid; var rec = records[uid] || {}, checks = '';
+      for (var w = 1; w <= cfg.weeks; w++) checks += '<label><input type="checkbox" name="ta-week" value="' + w + '"' + (rec.attendance && rec.attendance[w] ? ' checked' : '') + '> ' + w + '</label>';
+      $('#ta-attendance-title').textContent = 'Record attendance · ' + ((interns.filter(function (x) { return x.uid === uid; })[0] || {}).name || 'assigned intern');
+      $('#ta-attendance-weeks').innerHTML = checks; dialog.showModal();
+    };
+    $('#ta-attendance-cancel').onclick = function () { dialog.close(); };
+    attendanceForm.onsubmit = async function (e) {
+      e.preventDefault(); var old = records[editingUid] || {}, rec = { attendance: {}, tests: old.tests || {}, followUp: !!old.followUp, notes: old.notes || '' };
+      $$('input[name="ta-week"]', attendanceForm).forEach(function (c) { if (c.checked) rec.attendance[c.value] = true; });
+      try { await S.saveRecord(editingUid, rec); records[editingUid] = rec; drawTARoster(); dialog.close(); }
+      catch (err) { msg($('#ta-attendance-msg'), err.message, 'err'); }
+    };
+    $('#ta-submissions').onclick = async function (e) {
+      if (!e.target.classList.contains('save-ta-sub')) return;
+      var tr = e.target.closest('tr'), id = tr.getAttribute('data-ta-sub'), patch = { status: $('select', tr).value, feedback: $('textarea', tr).value.trim() };
+      try { await S.updateSubmission(id, patch); submissions.forEach(function (s) { if (s.id === id) Object.assign(s, patch); }); drawTASubmissions(); msg($('#ta-sub-msg'), 'Review saved in this browser.'); }
+      catch (err) { msg($('#ta-sub-msg'), err.message, 'err'); }
+    };
+  };
+
+  pages.instructor = async function (content) {
+    if (!gate('instructor')) return;
+    var u = S.user(), course = u.assignedCourse || '';
+    if (!course) { $('#instructor-content').innerHTML = '<p class="note">No course is assigned to this instructor account.</p>'; return; }
+    function courseMatch(label) {
+      var a = String(label || '').toLowerCase(), b = course.toLowerCase();
+      if (b.indexOf('quickbooks') >= 0) return a.indexOf('quickbooks') >= 0;
+      if (b.indexOf('accounting') >= 0) return a.indexOf('accounting') >= 0;
+      if (b.indexOf('soft') >= 0) return a.indexOf('soft') >= 0;
+      return a === b;
+    }
+    var rows = [];
+    content.weeks.forEach(function (w, i) {
+      var sessions = (w.sessions || []).filter(function (s) { return courseMatch(s.course); });
+      var assignments = (content.assignments || []).filter(function (a) { return a.week === i + 1 && courseMatch(a.course); });
+      if (sessions.length || assignments.length) rows.push('<tr><td><a href="module.html?week=' + (i + 1) + '">Week ' + (i + 1) + '</a></td><td>' +
+        (sessions.length ? sessions.map(function (s) { return '<strong>' + esc(s.course) + ':</strong> ' + esc(s.topic) + (s.points && s.points.length ? '<ul>' + s.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : ''); }).join('<hr>') : '<span class="muted">No session listed</span>') +
+        '</td><td>' + (assignments.length ? assignments.map(function (a) { return '<strong>' + esc(a.task) + '</strong>' + (a.details ? '<br>' + esc(a.details) : '') + (a.due ? '<br><span class="muted">Due ' + fmtDate(a.due) + '</span>' : ''); }).join('<hr>') : '<span class="muted">No assignment</span>') + '</td></tr>');
+    });
+    var schedule = (content.schedule || []).filter(function (s) { return courseMatch(s.course); });
+    $('#instructor-content').innerHTML = '<p class="note"><strong>Course scope demonstration:</strong> signed in as ' + esc(u.name) + ' · assigned course: <strong>' + esc(course) + '</strong>. This page shows matching session topics, assignments, and schedule entries. The restriction is a prototype view; Firebase rules are not connected.</p>' +
+      '<h2>Course schedule</h2>' + (schedule.length ? '<div class="wrap"><table><tr><th>Day</th><th>Session</th><th>Mountain Time</th><th>Ghana time</th></tr>' + schedule.map(function (s) { return '<tr><td>' + esc(s.day) + '</td><td>' + esc(s.course) + '</td><td>' + esc(s.mt || '') + '</td><td>' + esc(s.ghanaBefore || '') + ' / ' + esc(s.ghanaAfter || '') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="muted">No schedule entries match this course.</p>') +
+      '<h2>Lessons and assignments</h2><div class="wrap"><table><tr><th>Week</th><th>Course sessions</th><th>Assignments</th></tr>' + (rows.join('') || '<tr><td colspan="3">No course content is available.</td></tr>') + '</table></div>' +
+      '<p class="muted">To edit this course in the production system, the instructor’s role and course assignment must be checked by Firestore rules on every read and write.</p>';
+  };
+
   pages.resources = async function (content) {
     $('#resources').innerHTML = content.resources.map(function (r) {
       return '<div class="card"><h3>' + esc(r.title) + '</h3>' + esc(r.text) +
@@ -576,12 +679,24 @@
 
   pages.login = async function () {
     var u = S.user(), box = $('#auth');
-    var go = function (user) { location.href = nextParam() || (user.role === 'staff' ? 'staff.html' : 'progress.html'); };
+    var landingFor = function (user) { return user.role === 'instructor' ? 'instructor.html' : user.role === 'ta' ? 'ta.html' : user.role === 'intern' ? 'progress.html' : 'staff.html'; };
+    var go = function (user) { location.href = nextParam() || landingFor(user); };
     if (u) {
       box.innerHTML = '<div class="card"><h2>You are signed in</h2><p>Signed in as <strong>' + esc(u.name) + '</strong> (' + esc(u.email) + ').</p>' +
-        '<p class="row"><a class="btn" href="' + (u.role === 'staff' ? 'staff.html' : 'progress.html') + '">Continue</a> <button class="secondary" id="so2">Sign out</button></p></div>';
+        '<p class="row"><a class="btn" href="' + landingFor(u) + '">Continue</a> <button class="secondary" id="so2">Sign out</button></p></div>';
       $('#so2').onclick = async function () { await S.signOut(); location.reload(); };
       return;
+    }
+    var demoPanel = $('#demo-account-info');
+    if (S.mode === 'demo' && demoPanel) {
+      demoPanel.classList.remove('hidden');
+      $$('[data-demo-email]', demoPanel).forEach(function (b) {
+        b.onclick = function () {
+          $('#signin-form').email.value = b.getAttribute('data-demo-email');
+          $('#signin-form').password.value = 'demo1234';
+          $('#signin-form').requestSubmit();
+        };
+      });
     }
     var tabs = $$('.tabs button');
     tabs.forEach(function (t) {
@@ -612,7 +727,7 @@
   pages.progress = async function (content) {
     if (!gate()) return;
     var u = S.user();
-    if (u.role === 'staff') { $('main').innerHTML = '<div class="auth-box card"><h2>You are signed in as staff</h2><p>Intern progress is on the <a href="staff.html">Staff page</a>.</p></div>'; return; }
+    if (u.role !== 'intern') { $('main').innerHTML = '<div class="auth-box card"><h2>You are signed in as staff</h2><p>Open your role workspace from the navigation.</p><p><a class="btn" href="' + (u.role === 'instructor' ? 'instructor.html' : u.role === 'ta' ? 'ta.html' : 'staff.html') + '">Continue</a></p></div>'; return; }
     var res = await Promise.all([S.getRecord(u.uid), S.mySubmissions(), S.getProgress(u.uid)]);
     var rec = res[0] || {}, mine = res[1], prog = res[2] || {};
     var latest = latestByAssignment(mine), a = attendanceStats(rec);
@@ -698,6 +813,14 @@
     /* Send a pseudonymous, current-data snapshot to the styled interactive report. */
     var opsFrame = $('#operations-frame'), drawOperations = function () {
       if (!opsFrame || !opsFrame.contentWindow) return;
+      var peopleDemo = null;
+      try { peopleDemo = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
+      var taDirectory = peopleDemo && peopleDemo.staff ? peopleDemo.staff.filter(function (p) { return p.role === 'Teaching Assistant'; }) : [{ id: 'staff-ta-demo', name: 'Demo Teaching Assistant', role: 'Teaching Assistant' }];
+      var taAssignments = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.cohortId === 'cohort-13' && a.status !== 'Ended'; }) : [
+        { cohortId: 'cohort-13', internUid: 'u_a', taId: 'staff-ta-demo' }, { cohortId: 'cohort-13', internUid: 'u_b', taId: 'staff-ta-demo' }
+      ];
+      var taForIntern = {};
+      taAssignments.forEach(function (a) { if (a.internUid && a.taId && !taForIntern[a.internUid]) taForIntern[a.internUid] = a.taId; });
       var byInternAssignment = {}, latest = {};
       subs.forEach(function (s) {
         var key = s.uid + '|' + s.assignmentId;
@@ -709,22 +832,25 @@
         var qs = [], ts = [];
         content.weeks.forEach(function (_, w) { var q = (((p.modules || {})[w + 1]) || {}).quiz; if (q && q.total) { qs.push(q.best); ts.push(q.total); } });
         var quiz = ts.length ? Math.round(qs.reduce(function (a,b) { return a + b; }, 0) * 100 / ts.reduce(function (a,b) { return a + b; }, 0)) : null;
-        return { id: 'Intern ' + String(index + 1).padStart(2, '0'), attendance: row.a.held ? row.a.pct : null,
+        var assignedTA = taDirectory.filter(function (t) { return t.id === taForIntern[i.uid]; })[0];
+        var weekCompletion = content.weeks.map(function (_, w) { return !!(((p.modules || {})[w + 1] || {}).complete); });
+        return { id: 'Intern ' + String(index + 1).padStart(2, '0'), taId: assignedTA ? assignedTA.id : '', taName: assignedTA ? assignedTA.name : 'Unassigned', attendance: row.a.held ? row.a.pct : null,
           attended: row.a.attended, held: row.a.held, submitted: row.submitted, modules: row.mods.complete, moduleTotal: content.weeks.length,
-          quiz: quiz, follow: !!row.reasons.length, tests: row.tests, wpm: (p.wpm || []).map(function (x) { return { wpm: +x.wpm, date: x.date || '' }; }) };
+          quiz: quiz, follow: !!row.reasons.length, tests: row.tests, milestones: content.tests.map(function (_, ti) { return !!((rec.tests || {})[ti]); }), weekCompletion: weekCompletion, wpm: (p.wpm || []).map(function (x) { return { wpm: +x.wpm, date: x.date || '' }; }) };
       });
       var due = content.assignments.filter(function (a) { return isPast(a.due); }), dueExpected = due.length * interns.length, dueSubmitted = 0, onTime = 0, overdue = 0;
       due.forEach(function (a) { interns.forEach(function (i) { var s = byInternAssignment[i.uid + '|' + a.id]; if (!s) { overdue++; return; } dueSubmitted++; var d = parseDate(a.due), sd = parseDate(s.submittedAt); if (d && sd && sd.getTime() <= d.getTime() + DAY) onTime++; }); });
       var assignmentRows = [];
       content.assignments.forEach(function (a) { interns.forEach(function (i, index) {
         var s = byInternAssignment[i.uid + '|' + a.id];
-        if (s) assignmentRows.push({ intern: 'Intern ' + String(index + 1).padStart(2, '0'), assignmentId: a.id, course: a.course || 'Unassigned', task: a.task, due: a.due, submittedAt: s.submittedAt, status: s.status || 'Submitted' });
-        else if (isPast(a.due)) assignmentRows.push({ intern: 'Intern ' + String(index + 1).padStart(2, '0'), assignmentId: a.id, course: a.course || 'Unassigned', task: a.task, due: a.due, submittedAt: '', status: 'Overdue' });
+        var assignedTA = taDirectory.filter(function (t) { return t.id === taForIntern[i.uid]; })[0], isDue = isPast(a.due);
+        if (s) { var dueDate = parseDate(a.due), subDate = parseDate(s.submittedAt); assignmentRows.push({ intern: 'Intern ' + String(index + 1).padStart(2, '0'), taId: assignedTA ? assignedTA.id : '', taName: assignedTA ? assignedTA.name : 'Unassigned', assignmentId: a.id, course: a.course || 'Unassigned', task: a.task, due: a.due, isDue: isDue, onTime: !!(isDue && dueDate && subDate && subDate.getTime() <= dueDate.getTime() + DAY), submittedAt: s.submittedAt, status: s.status || 'Submitted' }); }
+        else if (isDue) assignmentRows.push({ intern: 'Intern ' + String(index + 1).padStart(2, '0'), taId: assignedTA ? assignedTA.id : '', taName: assignedTA ? assignedTA.name : 'Unassigned', assignmentId: a.id, course: a.course || 'Unassigned', task: a.task, due: a.due, isDue: true, onTime: false, submittedAt: '', status: 'Overdue' });
       }); });
       var statusCounts = ['Reviewed', 'Submitted', 'Needs revision', 'Overdue'].map(function (status) { return { name: status, count: assignmentRows.filter(function (x) { return x.status === status; }).length }; });
       var weekCompletion = content.weeks.map(function (_, w) { return interns.length ? Math.round(100 * interns.filter(function (i) { return (((progress[i.uid] || {}).modules || {})[w + 1] || {}).complete; }).length / interns.length) : 0; });
       var milestones = content.tests.map(function (name, index) { var passed = interns.filter(function (i) { return !!((records[i.uid] || {}).tests || {})[index]; }).length; return { name: name, passed: passed, total: interns.length, rate: interns.length ? Math.round(100 * passed / interns.length) : null }; });
-      var packet = { type: 'mrp-operations-data', data: { mode: S.mode, interns: roster, assignments: assignmentRows, statuses: statusCounts, weekCompletion: weekCompletion,
+      var packet = { type: 'mrp-operations-data', data: { mode: S.mode, interns: roster, tas: taDirectory.map(function (t) { return { id: t.id, name: t.name }; }), assignments: assignmentRows, statuses: statusCounts, weekCompletion: weekCompletion, milestoneNames: content.tests,
         dueExpected: dueExpected, dueSubmitted: dueSubmitted, onTime: onTime, overdue: overdue, milestones: milestones,
         refreshed: new Date().toISOString(), feedbackTracking: false, cohortTracking: false, courseTracking: interns.some(function (i) { return !!i.course; }) } };
       try { opsFrame.contentWindow.postMessage(packet, location.origin); } catch (e) {}
@@ -936,7 +1062,7 @@
     peopleState.roster['cohort-15'] = peopleState.roster['cohort-15'] || [];
     peopleState.allowlist = peopleState.allowlist || ['staff@demo.test'];
     peopleState.invites = peopleState.invites || [];
-    function savePeople() { localStorage.setItem(PEOPLE_KEY, JSON.stringify(peopleState)); }
+    function savePeople() { localStorage.setItem(PEOPLE_KEY, JSON.stringify(peopleState)); if (typeof drawOperations === 'function') drawOperations(); }
     var cohortSelect = $('#people-cohort');
     function renderPeople() {
       var cid = cohortSelect.value, cohort = peopleState.cohorts.filter(function (c) { return c.id === cid; })[0];

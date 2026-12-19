@@ -34,13 +34,19 @@
     function seed() {
       return {
         users: [
-          { uid: 'u_staff', name: 'Demo Coordinator', email: 'staff@demo.test', pw: 'demo1234' },
+          { uid: 'u_admin', name: 'Demo Administrator', email: 'admin@demo.test', pw: 'demo1234', demoRole: 'admin' },
+          { uid: 'u_manager', name: 'Demo Manager', email: 'manager@demo.test', pw: 'demo1234', demoRole: 'manager' },
+          { uid: 'u_coordinator', name: 'Demo Coordinator', email: 'coordinator@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
+          { uid: 'u_staff', name: 'Demo Coordinator', email: 'staff@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
+          { uid: 'staff-ta-demo', name: 'Demo Teaching Assistant', email: 'ta@demo.test', pw: 'demo1234', demoRole: 'ta' },
+          { uid: 'staff-accounting-demo', name: 'Accounting Instructor', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
+          { uid: 'staff-qb-demo', name: 'QuickBooks Instructor', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' },
           { uid: 'u_intern', name: 'Demo Intern', email: 'intern@demo.test', pw: 'demo1234' },
           { uid: 'u_a', name: 'Intern A', email: 'intern.a@demo.test', pw: 'demo1234' },
           { uid: 'u_b', name: 'Intern B', email: 'intern.b@demo.test', pw: 'demo1234' },
           { uid: 'u_c', name: 'Intern C', email: 'intern.c@demo.test', pw: 'demo1234' }
         ],
-        staffEmails: ['staff@demo.test'],
+        staffEmails: ['admin@demo.test', 'manager@demo.test', 'coordinator@demo.test', 'staff@demo.test', 'ta@demo.test', 'accounting.instructor@demo.test', 'quickbooks.instructor@demo.test'],
         session: null,
         content: null,
         progress: {
@@ -85,20 +91,38 @@
       return { modules: modules, certs: {}, wpm: [] };
     }
     function load() {
-      try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.users) return d; } catch (e) {}
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY));
+        if (d && d.users) {
+          var additions = [
+            { uid: 'u_admin', name: 'Demo Administrator', email: 'admin@demo.test', pw: 'demo1234', demoRole: 'admin' },
+            { uid: 'u_manager', name: 'Demo Manager', email: 'manager@demo.test', pw: 'demo1234', demoRole: 'manager' },
+            { uid: 'u_coordinator', name: 'Demo Coordinator', email: 'coordinator@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
+            { uid: 'staff-ta-demo', name: 'Demo Teaching Assistant', email: 'ta@demo.test', pw: 'demo1234', demoRole: 'ta' },
+            { uid: 'staff-accounting-demo', name: 'Accounting Instructor', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
+            { uid: 'staff-qb-demo', name: 'QuickBooks Instructor', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' }
+          ];
+          var changed = false;
+          d.users.forEach(function (u) { if (u.uid === 'u_staff' && !u.demoRole) { u.demoRole = 'coordinator'; changed = true; } });
+          additions.forEach(function (u) { if (!d.users.some(function (x) { return x.uid === u.uid; })) { d.users.push(u); changed = true; } });
+          d.staffEmails = (d.staffEmails || []).concat(additions.map(function (u) { return u.email; })).filter(function (e, i, a) { return a.indexOf(e) === i; });
+          if (changed) save(d);
+          return d;
+        }
+      } catch (e) {}
       var s = seed(); save(s); return s;
     }
     function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
     function db() { return load(); }
     function publicUser(u, d) {
       return { uid: u.uid, name: u.name, email: u.email, verified: true,
-        role: d.staffEmails.indexOf(normEmail(u.email)) >= 0 ? 'staff' : 'intern' };
+        role: u.demoRole || (d.staffEmails.indexOf(normEmail(u.email)) >= 0 ? 'staff' : 'intern'), assignedCourse: u.assignedCourse || null };
     }
     function refresh() {
       var d = db(), u = d.users.filter(function (x) { return x.uid === d.session; })[0];
       current = u ? publicUser(u, d) : null;
     }
-    function requireStaff() { if (!current || current.role !== 'staff') throw new Error('Staff only.'); }
+    function requireStaff() { if (!current || current.role === 'intern') throw new Error('Staff only.'); }
 
     return {
       mode: 'demo',

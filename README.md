@@ -36,7 +36,21 @@ the site runs in **demo mode**: everything works, but data is stored only in
 that browser. Demo accounts (password `demo1234`):
 
 - `staff@demo.test` – coordinator view
+- `admin@demo.test` – Administrator view
+- `manager@demo.test` – Manager view
+- `coordinator@demo.test` – Coordinator view
+- `ta@demo.test` – assigned-intern TA workspace
+- `accounting.instructor@demo.test` – Accounting-only instructor workspace
+- `quickbooks.instructor@demo.test` – QuickBooks-only instructor workspace
 - `intern@demo.test` – intern view (Intern A, B and C are sample interns too)
+
+The instructor workspace filters the prototype's weekly session topics,
+assignments and schedule to the demo account's assigned course. This is a
+browser-side demonstration only; Firebase roles and Firestore rules must
+enforce course access before real instructor accounts are used.
+The TA workspace similarly demonstrates assigned-intern attendance and
+submission review. Admin, Manager, and Coordinator accounts open the full
+Staff workspace. All role boundaries are simulated in local demo mode.
 
 "Reset demo data" in the yellow bar restores the samples.
 
