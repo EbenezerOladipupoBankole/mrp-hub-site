@@ -178,7 +178,7 @@
     var b = '';
     if (S.mode === 'demo') {
       b += '<div class="demo-banner"><strong>Demo mode:</strong> accounts and data are saved only in this browser. ' +
-        'Demo roles: <code>admin@demo.test</code>, <code>manager@demo.test</code>, <code>coordinator@demo.test</code>, <code>ta@demo.test</code>, both course instructors, or <code>intern@demo.test</code> · password <code>demo1234</code>. ' +
+        'Role-specific demo logins are available on Sign in · password <code>demo1234</code>. ' +
         '<a href="#" id="reset-demo">Reset demo data</a></div>';
     } else if (u && !u.verified) {
       b += '<div class="demo-banner">Please confirm your email address using the link we sent you, then sign in again. <a href="#" id="resend">Resend email</a></div>';
@@ -512,8 +512,40 @@
 
   pages.assignments = async function (content) {
     var u = S.user();
-    var subs = u && u.role === 'intern' ? latestByAssignment(await S.mySubmissions()) : {};
-    var list = content.assignments.slice().sort(function (a, b) { return a.week - b.week; });
+    var currentCohort = null, cohortChoices = [], myAllSubmissions = [];
+    if (u && u.role === 'intern') {
+      var membershipData = null;
+      try { membershipData = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
+      var cohorts = membershipData && membershipData.cohorts || [{ id: 'cohort-13', name: 'Cohort 13', state: 'Historical' }];
+      var memberships = membershipData && membershipData.roster || { 'cohort-13': ['u_intern', 'u_a', 'u_b', 'u_c'] };
+      cohortChoices = cohorts.filter(function (c) { return (memberships[c.id] || []).indexOf(u.uid) >= 0; });
+      myAllSubmissions = await S.mySubmissions();
+      var chosen = null;
+      try { chosen = localStorage.getItem('mrpHubSelectedCohort_' + u.uid); } catch (e) {}
+      currentCohort = cohortChoices.filter(function (c) { return c.id === chosen; })[0] || cohortChoices.filter(function (c) { return c.state === 'Active'; })[0] || cohortChoices[0] || null;
+      if (currentCohort) {
+        if (cohortChoices.length > 1) $('#assignment-cohort').innerHTML = '<div class="field" style="max-width:420px"><label for="intern-cohort-select">My cohort</label><select id="intern-cohort-select">' + cohortChoices.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === currentCohort.id ? ' selected' : '') + '>' + esc(c.name) + ' · ' + esc(c.state) + '</option>'; }).join('') + '</select></div><p id="assignment-cohort-state" class="muted"></p>';
+        else $('#assignment-cohort').innerHTML = '<p class="note">Your cohort: <strong>' + esc(currentCohort.name) + '</strong> · ' + esc(currentCohort.state) + '</p>';
+      } else $('#assignment-cohort').innerHTML = '<p class="note">No cohort is linked to your account yet. Ask the Internship Coordinator for an invitation or enrollment.</p>';
+    }
+    var peopleData = null;
+    try { peopleData = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
+    var roleCourse = u && u.role === 'instructor' ? (u.assignedCourse || '') : '';
+    var normalizeCourse = function (s) { s = String(s || '').toLowerCase(); return s.indexOf('quick') >= 0 ? 'quickbooks' : s.indexOf('soft') >= 0 ? 'soft-skills' : s.indexOf('account') >= 0 || s.indexOf('bookkeep') >= 0 ? 'accounting' : s.replace(/[^a-z0-9]+/g, '-'); };
+    var list = u && u.role === 'intern' ? (currentCohort ? await S.getAssignmentsForCohort(currentCohort.id) : []) : content.assignments.slice();
+    var instructorCohorts = u && u.role === 'instructor' && peopleData ? (peopleData.courseInstructors || []).filter(function (a) { return a.instructorId === u.uid && normalizeCourse(a.courseId) === normalizeCourse(roleCourse); }).map(function (a) { return a.cohortId; }) : [];
+    if (u && u.role === 'instructor' && !instructorCohorts.length) instructorCohorts = ['cohort-13','cohort-14'];
+    var selectedRoleCohort = null;
+    if (u && ['ta','admin','manager','coordinator','staff','instructor'].indexOf(u.role) >= 0) {
+      var available = peopleData && peopleData.cohorts || [{id:'cohort-13',name:'Cohort 13',state:'Historical'},{id:'cohort-14',name:'Cohort 14',state:'Planning'},{id:'cohort-15',name:'Cohort 15',state:'Planning'}];
+      if (u.role === 'instructor') available = available.filter(function (c) { return instructorCohorts.indexOf(c.id) >= 0; });
+      if (u.role === 'ta') { var taLinks = peopleData && peopleData.assignments || []; var taCohorts = taLinks.filter(function (a) { return a.taId === u.uid && a.status !== 'Ended' && a.status !== 'Reassigned'; }).map(function (a) { return a.cohortId; }); available = available.filter(function (c) { return taCohorts.indexOf(c.id) >= 0; }); }
+      selectedRoleCohort = available.filter(function (c) { return c.state === 'Active'; })[0] || available.filter(function (c) { return c.state !== 'Archived'; })[0] || available[0] || null;
+      if (available.length) $('#role-cohort-tools').innerHTML = '<div class="field" style="max-width:420px"><label for="role-cohort-select">Working cohort</label><select id="role-cohort-select">' + available.map(function (c) { return '<option value="' + esc(c.id) + '"' + (selectedRoleCohort && c.id === selectedRoleCohort.id ? ' selected' : '') + '>' + esc(c.name) + ' · ' + esc(c.state) + '</option>'; }).join('') + '</select></div>';
+    }
+    list = list.slice().sort(function (a, b) { return a.week - b.week; });
+    var cohortSubmissions = function () { return currentCohort ? myAllSubmissions.filter(function (s) { return (s.cohortId || 'cohort-13') === currentCohort.id; }) : []; };
+    var subs = u && u.role === 'intern' ? latestByAssignment(cohortSubmissions()) : {};
     var testWeeks = content.weeks.map(function (w, i) { return w.test ? '<li><a href="module.html?week=' + (i + 1) + '">Week ' + (i + 1) + '</a>: ' + esc(w.test) + '</li>' : ''; }).join('');
     if (testWeeks) $('#test-weeks').innerHTML = '<ul style="margin:.4em 0 0">' + testWeeks + '</ul>';
 
@@ -525,18 +557,29 @@
           else if (u.role === 'instructor') cell = '<a href="instructor.html">Open course workspace</a>';
           else if (u.role === 'ta') cell = '<a href="ta.html">Open assigned intern workspace</a>';
           else if (isStaffUser(u)) cell = '<a href="staff.html">Review on Staff page</a>';
+          else if (currentCohort && (currentCohort.state === 'Historical' || currentCohort.state === 'Archived')) cell = statusPill(subs[a.id] && subs[a.id].status || 'Read-only');
+          else if (currentCohort && currentCohort.state !== 'Active') cell = '<span class="muted">Submissions open when this cohort starts</span>';
           else if (subs[a.id]) cell = statusPill(subs[a.id].status) + ' <button class="secondary" data-submit="' + esc(a.id) + '">Resubmit</button>';
           else cell = '<button data-submit="' + esc(a.id) + '">Submit</button>' + (isPast(a.due) ? ' ' + pill('Late', 'bad') : '');
           return '<tr><td><a href="module.html?week=' + esc(a.week) + '">' + esc(a.week) + '</a></td><td><strong>' + esc(a.task) + '</strong>' + (a.details ? '<br><span class="muted">' + esc(a.details) + '</span>' : '') + '</td><td>' + esc(a.course) + '</td><td>' + (fmtDate(a.due) || '&ndash;') + '</td><td>' + cell + '</td></tr>';
         }).join('') : '<tr><td colspan="5" class="muted">No assignments yet.</td></tr>');
     }
     draw();
+    var internCohortSelect = $('#intern-cohort-select');
+    var cohortStateNote = $('#assignment-cohort-state'); if (cohortStateNote && currentCohort) cohortStateNote.textContent = 'Selected cohort: ' + currentCohort.name + ' · ' + currentCohort.state;
+    if (internCohortSelect) internCohortSelect.onchange = async function () {
+      currentCohort = cohortChoices.filter(function (c) { return c.id === internCohortSelect.value; })[0];
+      try { localStorage.setItem('mrpHubSelectedCohort_' + u.uid, currentCohort.id); } catch (e) {}
+      list = await S.getAssignmentsForCohort(currentCohort.id); list.sort(function (a,b) { return a.week - b.week; }); subs = latestByAssignment(cohortSubmissions()); draw();
+      cohortStateNote = $('#assignment-cohort-state'); if (cohortStateNote) cohortStateNote.textContent = 'Selected cohort: ' + currentCohort.name + ' · ' + currentCohort.state;
+    };
 
     var dlg = $('#submit-dialog'), form = $('#submit-form'), current = null;
     $('#assign-table').onclick = function (e) {
       var id = e.target.getAttribute && e.target.getAttribute('data-submit'); if (!id) return;
       current = id; form.reset(); msg($('#submit-msg'), '');
-      $('#submit-title').textContent = assignmentName(content, id);
+      var selectedAssignment = list.filter(function (a) { return a.id === id; })[0];
+      $('#submit-title').textContent = selectedAssignment ? selectedAssignment.task : assignmentName(content, id);
       dlg.showModal();
     };
     $('#submit-cancel').onclick = function () { dlg.close(); };
@@ -546,8 +589,9 @@
       if (!safeUrl(link)) { msg($('#submit-msg'), 'Please paste a full link starting with https://', 'err'); return; }
       var btn = $('button[type=submit]', form); btn.disabled = true;
       try {
-        var rec = await S.addSubmission({ assignmentId: current, link: link, note: form.note.value.trim() });
-        subs[current] = rec; draw(); dlg.close();
+        if (!currentCohort || currentCohort.state !== 'Active') throw new Error('This cohort is not open for submissions.');
+        var rec = await S.addSubmission({ assignmentId: current, cohortId: currentCohort.id, link: link, note: form.note.value.trim() });
+        myAllSubmissions.push(rec); subs[current] = rec; draw(); dlg.close();
         msg($('#assign-msg'), 'Submitted. Your Teaching Assistant can now see it, and feedback will appear on your My progress page.');
       } catch (err) { msg($('#submit-msg'), err.message, 'err'); }
       btn.disabled = false;
@@ -581,13 +625,14 @@
     if (!gate('ta')) return;
     var user = S.user(), peopleDemo = null;
     try { peopleDemo = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
-    var assigned = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.taId === user.uid && a.status !== 'Ended'; }) : [];
+    var assigned = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.taId === user.uid && a.status !== 'Ended' && a.status !== 'Reassigned'; }) : [];
     if (!peopleDemo) assigned = [{ id: 'ta-a-c13', cohortId: 'cohort-13', internUid: 'u_a', taId: user.uid, courseId: 'bookkeeping-accounting' }, { id: 'ta-b-c13', cohortId: 'cohort-13', internUid: 'u_b', taId: user.uid, courseId: 'quickbooks' }];
     var ids = [], cohortIds = [], courseIds = [];
     assigned.forEach(function (a) { if (ids.indexOf(a.internUid) < 0) ids.push(a.internUid); if (cohortIds.indexOf(a.cohortId) < 0) cohortIds.push(a.cohortId); if (courseIds.indexOf(a.courseId) < 0) courseIds.push(a.courseId); });
     var loaded = await Promise.all([S.listInterns(), S.allRecords(), S.allSubmissions()]);
     var interns = loaded[0].filter(function (i) { return ids.indexOf(i.uid) >= 0; }), records = loaded[1] || {}, submissions = loaded[2].filter(function (s) { return ids.indexOf(s.uid) >= 0; });
     var cohortName = function (id) { var c = peopleDemo && peopleDemo.cohorts && peopleDemo.cohorts.filter(function (x) { return x.id === id; })[0]; return c ? c.name : id.replace('cohort-', 'Cohort '); };
+    var cohortState = function (id) { var c = peopleDemo && peopleDemo.cohorts && peopleDemo.cohorts.filter(function (x) { return x.id === id; })[0]; return c ? c.state : id === 'cohort-13' ? 'Historical' : 'Planning'; };
     $('#ta-content').innerHTML = '<p class="note"><strong>TA scope demonstration:</strong> ' + esc(user.name) + ' · assigned cohorts: ' + (cohortIds.map(cohortName).map(esc).join(', ') || 'none') + '. Attendance and submissions below are limited to the demo assignment list. This browser-side filter is not production security.</p>' +
       '<h2>My assigned interns</h2><div class="wrap"><table id="ta-roster"><tr><th>Intern</th><th>Cohort</th><th>Assigned course(s)</th><th>Attendance</th><th>Submissions</th><th>Follow-up</th><th></th></tr></table></div>' +
       '<h2>Assigned interns’ submissions</h2><p class="row"><label for="ta-course-filter">Course</label><select id="ta-course-filter"><option value="All">All courses</option></select><label for="ta-status-filter">Status</label><select id="ta-status-filter"><option value="All">All statuses</option><option>Submitted</option><option>Reviewed</option><option>Needs revision</option></select></p><div class="wrap"><table id="ta-submissions"></table></div><div id="ta-sub-msg" aria-live="polite"></div>';
@@ -600,8 +645,9 @@
     allCourses.sort().forEach(function (c) { var op = document.createElement('option'); op.value = c; op.textContent = c; taCourse.appendChild(op); });
     function drawTARoster() {
       $('#ta-roster').innerHTML = '<tr><th>Intern</th><th>Cohort</th><th>Assigned course(s)</th><th>Attendance</th><th>Submissions</th><th>Follow-up</th><th></th></tr>' + (rosterRows.length ? rosterRows.map(function (r) {
-        var i = interns.filter(function (x) { return x.uid === r.uid; })[0], rec = records[r.uid] || {}, stat = attendanceStats(rec), courseLabels = assigned.filter(function (a) { return a.internUid === r.uid && a.cohortId === r.cohortId; }).map(function (a) { return courseName(a.courseId); });
-        return '<tr><td>' + esc(i ? i.name : r.uid) + '</td><td>' + esc(cohortName(r.cohortId)) + '</td><td>' + esc(courseLabels.join(', ')) + '</td><td>' + (stat.held ? stat.pct + '%' : 'Not recorded') + '</td><td>' + submissions.filter(function (s) { return s.uid === r.uid; }).length + '</td><td>' + (rec.followUp ? pill('Follow-up', 'bad') : pill('Clear', 'ok')) + '</td><td><button class="secondary" data-attendance="' + esc(r.uid) + '">Record attendance</button></td></tr>';
+        var i = interns.filter(function (x) { return x.uid === r.uid; })[0], rec = records[r.uid] || {}, stat = attendanceStats(rec), courseLabels = 'All programme courses';
+        var readonly = cohortState(r.cohortId) === 'Archived';
+        return '<tr><td>' + esc(i ? i.name : r.uid) + '</td><td>' + esc(cohortName(r.cohortId)) + '</td><td>' + esc(courseLabels) + '</td><td>' + (stat.held ? stat.pct + '%' : 'Not recorded') + '</td><td>' + submissions.filter(function (s) { return s.uid === r.uid; }).length + '</td><td>' + (rec.followUp ? pill('Follow-up', 'bad') : pill('Clear', 'ok')) + '</td><td>' + (readonly ? 'Read-only' : '<button class="secondary" data-attendance="' + esc(r.uid) + '" data-cohort="' + esc(r.cohortId) + '">Record attendance</button>') + '</td></tr>';
       }).join('') : '<tr><td colspan="7">No interns are assigned to this TA account in the demo assignment list.</td></tr>');
     }
     function drawTASubmissions() {
@@ -609,7 +655,8 @@
       var list = submissions.filter(function (s) { return (course === 'All' || submissionCourse(s) === course) && (status === 'All' || s.status === status); }).sort(function (a,b) { return a.submittedAt < b.submittedAt ? 1 : -1; });
       $('#ta-submissions').innerHTML = '<tr><th>Intern</th><th>Course</th><th>Assignment</th><th>Submitted</th><th>Work</th><th>Status and feedback</th></tr>' + (list.length ? list.map(function (s) {
         var i = interns.filter(function (x) { return x.uid === s.uid; })[0];
-        return '<tr data-ta-sub="' + esc(s.id) + '"><td>' + esc(i ? i.name : s.name) + '</td><td>' + esc(submissionCourse(s)) + '</td><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) + '</td><td>' + linkHtml('Open', s.link) + '</td><td><select aria-label="Status">' + ['Submitted','Reviewed','Needs revision'].map(function (v) { return '<option' + (s.status === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select><textarea aria-label="Feedback" placeholder="Feedback for the intern" style="min-height:60px;margin-top:6px">' + esc(s.feedback || '') + '</textarea><button class="save-ta-sub">Save review</button></td></tr>';
+        var readonly = cohortState(s.cohortId || 'cohort-13') === 'Archived';
+        return '<tr data-ta-sub="' + esc(s.id) + '"><td>' + esc(i ? i.name : s.name) + '</td><td>' + esc(submissionCourse(s)) + '</td><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) + '</td><td>' + linkHtml('Open', s.link) + '</td><td>' + (readonly ? pill(esc(s.status), '') + '<p>' + esc(s.feedback || 'No feedback recorded.') + '</p>' : '<select aria-label="Status">' + ['Submitted','Reviewed','Needs revision'].map(function (v) { return '<option' + (s.status === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '<textarea aria-label="Feedback" placeholder="Feedback for the intern" style="min-height:60px;margin-top:6px">' + esc(s.feedback || '') + '</textarea><button class="save-ta-sub">Save review</button>') + '</td></tr>';
       }).join('') : '<tr><td colspan="6">No submissions match this TA’s assignments and filters.</td></tr>');
     }
     drawTARoster(); drawTASubmissions();
@@ -617,6 +664,7 @@
     var dialog = $('#ta-attendance-dialog'), attendanceForm = $('#ta-attendance-form'), editingUid = null;
     $('#ta-roster').onclick = function (e) {
       var uid = e.target.getAttribute && e.target.getAttribute('data-attendance'); if (!uid) return;
+      var attendanceCohortId = e.target.getAttribute('data-cohort'); if (cohortState(attendanceCohortId) === 'Archived') return;
       editingUid = uid; var rec = records[uid] || {}, checks = '';
       for (var w = 1; w <= cfg.weeks; w++) checks += '<label><input type="checkbox" name="ta-week" value="' + w + '"' + (rec.attendance && rec.attendance[w] ? ' checked' : '') + '> ' + w + '</label>';
       $('#ta-attendance-title').textContent = 'Record attendance · ' + ((interns.filter(function (x) { return x.uid === uid; })[0] || {}).name || 'assigned intern');
@@ -648,19 +696,74 @@
       if (b.indexOf('soft') >= 0) return a.indexOf('soft') >= 0;
       return a === b;
     }
-    var rows = [];
-    content.weeks.forEach(function (w, i) {
-      var sessions = (w.sessions || []).filter(function (s) { return courseMatch(s.course); });
-      var assignments = (content.assignments || []).filter(function (a) { return a.week === i + 1 && courseMatch(a.course); });
-      if (sessions.length || assignments.length) rows.push('<tr><td><a href="module.html?week=' + (i + 1) + '">Week ' + (i + 1) + '</a></td><td>' +
-        (sessions.length ? sessions.map(function (s) { return '<strong>' + esc(s.course) + ':</strong> ' + esc(s.topic) + (s.points && s.points.length ? '<ul>' + s.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : ''); }).join('<hr>') : '<span class="muted">No session listed</span>') +
-        '</td><td>' + (assignments.length ? assignments.map(function (a) { return '<strong>' + esc(a.task) + '</strong>' + (a.details ? '<br>' + esc(a.details) : '') + (a.due ? '<br><span class="muted">Due ' + fmtDate(a.due) + '</span>' : ''); }).join('<hr>') : '<span class="muted">No assignment</span>') + '</td></tr>');
-    });
+    var peopleDemo = null;
+    try { peopleDemo = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
+    var links = peopleDemo && peopleDemo.courseInstructors ? peopleDemo.courseInstructors.filter(function (x) { return x.instructorId === u.uid && courseMatch(x.courseId); }) : [];
+    if (!links.length && !peopleDemo) links = [{ cohortId: 'cohort-13', courseId: course }, { cohortId: 'cohort-14', courseId: course }];
+    var cohortDirectory = peopleDemo && peopleDemo.cohorts || [{ id: 'cohort-13', name: 'Cohort 13', state: 'Historical' }, { id: 'cohort-14', name: 'Cohort 14', state: 'Planning' }];
+    var availableCohorts = links.map(function (l) { return cohortDirectory.filter(function (c) { return c.id === l.cohortId; })[0] || { id: l.cohortId, name: l.cohortId, state: 'Planning' }; });
+    if (!availableCohorts.length) { $('#instructor-content').innerHTML = '<p class="note">No cohorts are assigned to this course account yet. A power user assigns the instructor to the course for each cohort.</p>'; return; }
+    availableCohorts.sort(function (a,b) { var rank = { Active: 0, Planning: 1, Historical: 2, Archived: 3 }; var ra = rank[a.state] == null ? 9 : rank[a.state], rb = rank[b.state] == null ? 9 : rank[b.state]; return ra - rb; });
+    var selectedCohort = availableCohorts[0], courseAssignments = [], allSubmissions = await S.allSubmissions(), reviewQueue = [];
     var schedule = (content.schedule || []).filter(function (s) { return courseMatch(s.course); });
-    $('#instructor-content').innerHTML = '<p class="note"><strong>Course scope demonstration:</strong> signed in as ' + esc(u.name) + ' · assigned course: <strong>' + esc(course) + '</strong>. This page shows matching session topics, assignments, and schedule entries. The restriction is a prototype view; Firebase rules are not connected.</p>' +
+    var weekOptions = content.weeks.map(function (_, i) { return '<option value="' + (i + 1) + '">Week ' + (i + 1) + '</option>'; }).join('');
+    $('#instructor-content').innerHTML = '<p class="note"><strong>Course scope demonstration:</strong> signed in as ' + esc(u.name) + ' · assigned course: <strong>' + esc(course) + '</strong>. Course assignment and review access is also scoped to cohorts assigned to this instructor.</p><div class="field" style="max-width:400px"><label for="instructor-cohort">Working cohort</label><select id="instructor-cohort">' + availableCohorts.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + ' · ' + esc(c.state) + '</option>'; }).join('') + '</select></div><div id="instructor-cohort-status"></div>' +
       '<h2>Course schedule</h2>' + (schedule.length ? '<div class="wrap"><table><tr><th>Day</th><th>Session</th><th>Mountain Time</th><th>Ghana time</th></tr>' + schedule.map(function (s) { return '<tr><td>' + esc(s.day) + '</td><td>' + esc(s.course) + '</td><td>' + esc(s.mt || '') + '</td><td>' + esc(s.ghanaBefore || '') + ' / ' + esc(s.ghanaAfter || '') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="muted">No schedule entries match this course.</p>') +
-      '<h2>Lessons and assignments</h2><div class="wrap"><table><tr><th>Week</th><th>Course sessions</th><th>Assignments</th></tr>' + (rows.join('') || '<tr><td colspan="3">No course content is available.</td></tr>') + '</table></div>' +
-      '<p class="muted">To edit this course in the production system, the instructor’s role and course assignment must be checked by Firestore rules on every read and write.</p>';
+      '<h2>Course lessons</h2><div class="wrap"><table id="instructor-lessons"><tr><th>Week</th><th>Course sessions</th></tr></table></div>' +
+      '<h2>Manage course assignments</h2><p class="muted">Add new work or edit its week, task, due date, and instructions. Existing submission references remain stable when an assignment is edited.</p><div class="wrap"><table id="instructor-assignment-table"></table></div>' +
+      '<form id="instructor-add-assignment" class="card"><h3>Add an assignment</h3><div class="row"><label>Week <select name="week">' + weekOptions + '</select></label><label>Task <input name="task" required></label><label>Due date <input name="due" type="date"></label></div><div class="field"><label>Instructions</label><textarea name="details"></textarea></div><button>Add to ' + esc(course) + '</button></form>' +
+      '<h2>Review course submissions</h2><p class="muted">This queue includes submissions from all interns for your course, independent of their TA assignment. Status and feedback are editable, like the TA review queue.</p><p class="row"><label for="instructor-status-filter">Status</label><select id="instructor-status-filter"><option value="All">All statuses</option><option>Submitted</option><option>Reviewed</option><option>Needs revision</option></select></p><div class="wrap"><table id="instructor-submissions"></table></div><div id="instructor-msg" aria-live="polite"></div>' +
+      '<p class="muted">Assignments are stored as cohort-specific demo copies, so preparing Cohort 14 does not overwrite Cohort 13. Firebase role and course checks must still enforce all access in production.</p>';
+    function drawLessons() {
+      var rows = [];
+      content.weeks.forEach(function (w, i) { var matches = (w.sessions || []).filter(function (s) { return courseMatch(s.course); }); if (matches.length) rows.push('<tr><td><a href="module.html?week=' + (i + 1) + '">Week ' + (i + 1) + '</a></td><td>' + matches.map(function (s) { return '<strong>' + esc(s.course) + ':</strong> ' + esc(s.topic) + (s.points && s.points.length ? '<ul>' + s.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : ''); }).join('<hr>') + '</td></tr>'); });
+      $('#instructor-lessons').innerHTML = '<tr><th>Week</th><th>Course sessions</th></tr>' + (rows.join('') || '<tr><td colspan="2">No course lessons are available.</td></tr>');
+    }
+    function drawAssignments() {
+      $('#instructor-add-assignment').hidden = selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived';
+      $('#instructor-assignment-table').innerHTML = '<tr><th>Week</th><th>Task</th><th>Due</th><th>Instructions</th><th></th></tr>' + (courseAssignments.length ? courseAssignments.map(function (a) {
+        return '<tr data-asg-id="' + esc(a.id) + '"><td>' + (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived' ? esc(a.week) : '<select class="edit-week">' + content.weeks.map(function (_, i) { return '<option value="' + (i + 1) + '"' + (a.week === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select>') + '</td><td>' + (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived' ? esc(a.task) : '<input class="edit-task" value="' + esc(a.task) + '">') + '</td><td>' + (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived' ? fmtDate(a.due) : '<input class="edit-due" type="date" value="' + esc(a.due || '') + '">') + '</td><td>' + (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived' ? esc(a.details || '') : '<textarea class="edit-details">' + esc(a.details || '') + '</textarea>') + '</td><td>' + (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived' ? 'Read-only' : '<button type="button" class="save-course-assignment">Save</button>') + '</td></tr>';
+      }).join('') : '<tr><td colspan="5">No assignments are set for this course in this cohort.</td></tr>');
+    }
+    function drawInstructorSubmissions() {
+      var ids = courseAssignments.map(function (a) { return a.id; }), selected = $('#instructor-status-filter').value;
+      reviewQueue = allSubmissions.filter(function (s) { return (s.cohortId || 'cohort-13') === selectedCohort.id && ids.indexOf(s.assignmentId) >= 0 && (selected === 'All' || s.status === selected); }).sort(function (a,b) { return a.submittedAt < b.submittedAt ? 1 : -1; });
+      var readOnly = selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived';
+      $('#instructor-submissions').innerHTML = '<tr><th>Intern</th><th>Assignment</th><th>Submitted</th><th>Work</th><th>Status and feedback</th></tr>' + (reviewQueue.length ? reviewQueue.map(function (s) { return '<tr data-sub-id="' + esc(s.id) + '"><td>' + esc(s.name) + '</td><td>' + esc(assignmentName(content, s.assignmentId)) + '</td><td>' + fmtDate(s.submittedAt, true) + '</td><td>' + linkHtml('Open', s.link) + (s.note ? '<br>' + esc(s.note) : '') + '</td><td>' + (readOnly ? pill(esc(s.status), '') + '<p>' + esc(s.feedback || 'No feedback recorded.') + '</p>' : '<select aria-label="Status">' + ['Submitted','Reviewed','Needs revision'].map(function (v) { return '<option' + (s.status === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '<textarea aria-label="Feedback" placeholder="Feedback for the intern" style="min-height:60px;margin-top:6px">' + esc(s.feedback || '') + '</textarea><button type="button" class="save-instructor-review">Save review</button>') + '</td></tr>'; }).join('') : '<tr><td colspan="5">No submissions match this course and status.</td></tr>');
+    }
+    drawLessons();
+    async function loadInstructorCohort() {
+      selectedCohort = availableCohorts.filter(function (c) { return c.id === $('#instructor-cohort').value; })[0] || availableCohorts[0];
+      courseAssignments = await S.getCourseAssignments(course, selectedCohort.id);
+      $('#instructor-cohort-status').innerHTML = selectedCohort.state === 'Archived' ? '<p class="note">This cohort was explicitly archived. Assignments and review records are read-only.</p>' : '<p class="muted">Changes are saved to this cohort’s course assignment set.</p>';
+      drawAssignments(); drawInstructorSubmissions();
+    }
+    $('#instructor-cohort').onchange = function () { loadInstructorCohort().catch(function (err) { msg($('#instructor-msg'), err.message, 'err'); }); };
+    loadInstructorCohort();
+    $('#instructor-status-filter').onchange = drawInstructorSubmissions;
+    $('#instructor-assignment-table').onclick = async function (e) {
+      if (!e.target.classList.contains('save-course-assignment')) return;
+      if (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived') return;
+      var tr = e.target.closest('tr'), id = tr.getAttribute('data-asg-id'), list = courseAssignments.map(function (a) { return Object.assign({}, a); });
+      list.forEach(function (a) { if (a.id === id) { a.week = +$('.edit-week', tr).value; a.task = $('.edit-task', tr).value.trim(); a.due = $('.edit-due', tr).value; a.details = $('.edit-details', tr).value.trim(); } });
+      if (!(list.filter(function (a) { return a.id === id; })[0] || {}).task) { msg($('#instructor-msg'), 'Task name is required.', 'err'); return; }
+      try { await S.saveCourseAssignments(course, selectedCohort.id, list); courseAssignments = list; drawAssignments(); drawInstructorSubmissions(); msg($('#instructor-msg'), 'Assignment updated for ' + selectedCohort.name + ' only.'); }
+      catch (err) { msg($('#instructor-msg'), err.message, 'err'); }
+    };
+    $('#instructor-add-assignment').onsubmit = async function (e) {
+      e.preventDefault(); var f = e.currentTarget;
+      if (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived') { msg($('#instructor-msg'), 'This cohort is read-only.', 'err'); return; }
+      var next = courseAssignments.slice(); next.push({ id: selectedCohort.id + '-a' + Date.now().toString(36), cohortId: selectedCohort.id, programmeId: selectedCohort.programmeId || 'bookkeeping-accounting', week: +f.week.value, task: f.task.value.trim(), course: course, due: f.due.value, details: f.details.value.trim() });
+      try { await S.saveCourseAssignments(course, selectedCohort.id, next); courseAssignments = next; f.reset(); drawAssignments(); drawInstructorSubmissions(); msg($('#instructor-msg'), 'New assignment added to ' + selectedCohort.name + ' only.'); }
+      catch (err) { msg($('#instructor-msg'), err.message, 'err'); }
+    };
+    $('#instructor-submissions').onclick = async function (e) {
+      if (!e.target.classList.contains('save-instructor-review')) return;
+      var tr = e.target.closest('tr'), id = tr.getAttribute('data-sub-id'), patch = { status: $('select', tr).value, feedback: $('textarea', tr).value.trim() };
+      if (selectedCohort.state === 'Historical' || selectedCohort.state === 'Archived') { msg($('#instructor-msg'), 'This cohort’s submissions are read-only.', 'err'); return; }
+      try { await S.updateSubmission(id, patch); allSubmissions.forEach(function (s) { if (s.id === id) Object.assign(s, patch); }); drawInstructorSubmissions(); msg($('#instructor-msg'), 'Feedback saved for this course submission.'); }
+      catch (err) { msg($('#instructor-msg'), err.message, 'err'); }
+    };
   };
 
   pages.resources = async function (content) {
@@ -816,7 +919,7 @@
       var peopleDemo = null;
       try { peopleDemo = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null'); } catch (e) {}
       var taDirectory = peopleDemo && peopleDemo.staff ? peopleDemo.staff.filter(function (p) { return p.role === 'Teaching Assistant'; }) : [{ id: 'staff-ta-demo', name: 'Demo Teaching Assistant', role: 'Teaching Assistant' }];
-      var taAssignments = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.cohortId === 'cohort-13' && a.status !== 'Ended'; }) : [
+      var taAssignments = peopleDemo && peopleDemo.assignments ? peopleDemo.assignments.filter(function (a) { return a.cohortId === 'cohort-13' && a.status !== 'Ended' && a.status !== 'Reassigned'; }) : [
         { cohortId: 'cohort-13', internUid: 'u_a', taId: 'staff-ta-demo' }, { cohortId: 'cohort-13', internUid: 'u_b', taId: 'staff-ta-demo' }
       ];
       var taForIntern = {};
@@ -1042,35 +1145,98 @@
     var peopleState;
     try { peopleState = JSON.parse(localStorage.getItem(PEOPLE_KEY)) || null; } catch (e) {}
     if (!peopleState) peopleState = {
-      cohorts: [{ id: 'cohort-13', name: 'Cohort 13', state: 'Historical', curriculumVersion: 'bk-cohort13-v1' }, { id: 'cohort-14', name: 'Cohort 14', state: 'Planning', curriculumVersion: 'bk-template-v1' }, { id: 'cohort-15', name: 'Cohort 15', state: 'Planning', curriculumVersion: 'bk-template-v1' }],
-      staff: [{ id: 'staff-coordinator-demo', name: 'Demo Coordinator', email: 'staff@demo.test', role: 'Coordinator' },
+      cohorts: [{ id: 'cohort-13', name: 'Cohort 13', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Historical', curriculumVersion: 'bk-cohort13-v1' }, { id: 'cohort-14', name: 'Cohort 14', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Planning', curriculumVersion: 'bk-template-v1' }, { id: 'cohort-15', name: 'Cohort 15', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Planning', curriculumVersion: 'bk-template-v1' }],
+      staff: [{ id: 'staff-coordinator-demo', name: 'Demo Coordinator', email: 'coordinator@demo.test', role: 'Coordinator' },
         { id: 'staff-ta-demo', name: 'Demo Teaching Assistant', email: 'ta@demo.test', role: 'Teaching Assistant' },
-        { id: 'staff-accounting-demo', name: 'Accounting Instructor', email: 'accounting.instructor@demo.test', role: 'Instructor' },
-        { id: 'staff-qb-demo', name: 'QuickBooks Instructor', email: 'quickbooks.instructor@demo.test', role: 'Instructor' }],
+        { id: 'staff-accounting-demo', name: 'Doug Barton (Demo)', email: 'accounting.instructor@demo.test', role: 'Instructor' },
+        { id: 'staff-byu-accounting-demo', name: 'BYU Accounting Instructor (Demo)', email: 'byu.accounting.instructor@demo.test', role: 'Instructor' },
+        { id: 'staff-qb-demo', name: 'Jenny Groberg (Demo)', email: 'quickbooks.instructor@demo.test', role: 'Instructor' },
+        { id: 'staff-soft-demo', name: 'Rebecca Archibald (Demo)', email: 'softskills.instructor@demo.test', role: 'Instructor' }],
       roster: { 'cohort-13': ['u_intern', 'u_a', 'u_b', 'u_c'], 'cohort-14': [], 'cohort-15': [] },
-      assignments: [{ id: 'assign-c13-a', cohortId: 'cohort-13', internUid: 'u_a', taId: 'staff-ta-demo', courseId: 'bookkeeping-accounting', instructorId: 'staff-accounting-demo', effectiveFrom: '2026-09-09', effectiveTo: '2026-12-16' },
-        { id: 'assign-c13-b', cohortId: 'cohort-13', internUid: 'u_b', taId: 'staff-ta-demo', courseId: 'quickbooks', instructorId: 'staff-qb-demo', effectiveFrom: '2026-09-09', effectiveTo: '2026-12-16' }],
+      assignments: [{ id: 'assign-c13-a', cohortId: 'cohort-13', internUid: 'u_a', taId: 'staff-ta-demo', effectiveFrom: '2026-09-09', effectiveTo: '2026-12-16' },
+        { id: 'assign-c13-b', cohortId: 'cohort-13', internUid: 'u_b', taId: 'staff-ta-demo', effectiveFrom: '2026-09-09', effectiveTo: '2026-12-16' }],
+      courseInstructors: [
+        { id: 'ci-c13-accounting-doug', cohortId: 'cohort-13', courseId: 'accounting', instructorId: 'staff-accounting-demo' },
+        { id: 'ci-c13-accounting-byu', cohortId: 'cohort-13', courseId: 'accounting', instructorId: 'staff-byu-accounting-demo' },
+        { id: 'ci-c13-qb', cohortId: 'cohort-13', courseId: 'quickbooks', instructorId: 'staff-qb-demo' },
+        { id: 'ci-c13-soft', cohortId: 'cohort-13', courseId: 'soft-skills', instructorId: 'staff-soft-demo' }
+      ],
       allowlist: ['staff@demo.test'], invites: []
     };
     peopleState.cohorts = peopleState.cohorts || [];
-    if (!peopleState.cohorts.some(function (c) { return c.id === 'cohort-14'; })) peopleState.cohorts.push({ id: 'cohort-14', name: 'Cohort 14', state: 'Planning', curriculumVersion: 'bk-template-v1' });
-    if (!peopleState.cohorts.some(function (c) { return c.id === 'cohort-15'; })) peopleState.cohorts.push({ id: 'cohort-15', name: 'Cohort 15', state: 'Planning', curriculumVersion: 'bk-template-v1' });
+    if (!peopleState.cohorts.some(function (c) { return c.id === 'cohort-13'; })) peopleState.cohorts.push({ id: 'cohort-13', name: 'Cohort 13', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Historical', curriculumVersion: 'bk-cohort13-v1' });
+    if (!peopleState.cohorts.some(function (c) { return c.id === 'cohort-14'; })) peopleState.cohorts.push({ id: 'cohort-14', name: 'Cohort 14', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Planning', curriculumVersion: 'bk-template-v1' });
+    if (!peopleState.cohorts.some(function (c) { return c.id === 'cohort-15'; })) peopleState.cohorts.push({ id: 'cohort-15', name: 'Cohort 15', programmeId: 'bookkeeping-accounting', programme: 'Bookkeeping/Accounting', state: 'Planning', curriculumVersion: 'bk-template-v1' });
     peopleState.staff = peopleState.staff || [];
     peopleState.assignments = peopleState.assignments || [];
+    if (!peopleState.courseInstructors) {
+      var oldInstructorLinks = peopleState.assignments.filter(function (a) { return a.instructorId && a.courseId; }).map(function (a) {
+        return { id: 'ci-' + a.id, cohortId: a.cohortId, courseId: a.courseId.indexOf('quick') >= 0 ? 'quickbooks' : a.courseId.indexOf('soft') >= 0 ? 'soft-skills' : 'accounting', instructorId: a.instructorId };
+      });
+      peopleState.courseInstructors = oldInstructorLinks;
+    }
+    peopleState.staff = peopleState.staff.filter(function (p) { return p.role !== 'Instructor' || p.id !== 'staff-placeholder-instructor'; });
+    [
+      { id: 'staff-accounting-demo', name: 'Doug Barton (Demo)', email: 'accounting.instructor@demo.test', role: 'Instructor' },
+      { id: 'staff-byu-accounting-demo', name: 'BYU Accounting Instructor (Demo)', email: 'byu.accounting.instructor@demo.test', role: 'Instructor' },
+      { id: 'staff-qb-demo', name: 'Jenny Groberg (Demo)', email: 'quickbooks.instructor@demo.test', role: 'Instructor' },
+      { id: 'staff-soft-demo', name: 'Rebecca Archibald (Demo)', email: 'softskills.instructor@demo.test', role: 'Instructor' }
+    ].forEach(function (person) { if (!peopleState.staff.some(function (p) { return p.id === person.id; })) peopleState.staff.push(person); else Object.assign(peopleState.staff.filter(function (p) { return p.id === person.id; })[0], person); });
+    [
+      { id: 'ci-c13-accounting-byu', cohortId: 'cohort-13', courseId: 'accounting', instructorId: 'staff-byu-accounting-demo' },
+      { id: 'ci-c13-soft', cohortId: 'cohort-13', courseId: 'soft-skills', instructorId: 'staff-soft-demo' }
+    ].forEach(function (link) { if (!peopleState.courseInstructors.some(function (x) { return x.id === link.id; })) peopleState.courseInstructors.push(link); });
+    [
+      { id: 'ci-c14-accounting-doug', cohortId: 'cohort-14', courseId: 'accounting', instructorId: 'staff-accounting-demo' },
+      { id: 'ci-c14-accounting-byu', cohortId: 'cohort-14', courseId: 'accounting', instructorId: 'staff-byu-accounting-demo' },
+      { id: 'ci-c14-qb', cohortId: 'cohort-14', courseId: 'quickbooks', instructorId: 'staff-qb-demo' },
+      { id: 'ci-c14-soft', cohortId: 'cohort-14', courseId: 'soft-skills', instructorId: 'staff-soft-demo' }
+    ].forEach(function (link) { if (!peopleState.courseInstructors.some(function (x) { return x.id === link.id; })) peopleState.courseInstructors.push(link); });
+    if (!peopleState.courseAssignmentsByCohort) {
+      peopleState.courseAssignmentsByCohort = {};
+      peopleState.cohorts.forEach(function (c) {
+        var seedAssignments = c.programmeId === 'bookkeeping-accounting' ? content.assignments : [];
+        peopleState.courseAssignmentsByCohort[c.id] = seedAssignments.map(function (a) {
+          var copy = JSON.parse(JSON.stringify(a));
+          if (c.id !== 'cohort-13') copy.id = c.id + '-' + a.id;
+          copy.cohortId = c.id; copy.programmeId = c.programmeId;
+          return copy;
+        });
+      });
+    }
+    /* Older prototypes stored a TA/course/instructor row per learner; collapse those into one TA assignment per intern/cohort. */
+    var groupedTA = {};
+    peopleState.assignments.forEach(function (a) { var k = a.cohortId + '|' + a.internUid; if (!groupedTA[k] || !a.status) groupedTA[k] = { id: a.id, cohortId: a.cohortId, internUid: a.internUid, taId: a.taId, effectiveFrom: a.effectiveFrom, effectiveTo: a.effectiveTo, status: a.status }; });
+    peopleState.assignments = Object.keys(groupedTA).map(function (k) { return groupedTA[k]; });
     peopleState.roster = peopleState.roster || { 'cohort-13': ['u_intern', 'u_a', 'u_b', 'u_c'], 'cohort-14': [], 'cohort-15': [] };
     peopleState.roster['cohort-14'] = peopleState.roster['cohort-14'] || [];
     peopleState.roster['cohort-15'] = peopleState.roster['cohort-15'] || [];
     peopleState.allowlist = peopleState.allowlist || ['staff@demo.test'];
     peopleState.invites = peopleState.invites || [];
     function savePeople() { localStorage.setItem(PEOPLE_KEY, JSON.stringify(peopleState)); if (typeof drawOperations === 'function') drawOperations(); }
+    savePeople();
     var cohortSelect = $('#people-cohort');
+    $('#cohort-create-form').onsubmit = function (e) {
+      e.preventDefault(); var f = e.currentTarget, name = f.name.value.trim(), programme = f.programme.value.trim();
+      var slug = function (s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+      if (peopleState.cohorts.some(function (c) { return c.name.toLowerCase() === name.toLowerCase() && (c.programme || '').toLowerCase() === programme.toLowerCase(); })) { msg($('#cohort-create-msg'), 'That cohort name already exists for this programme.', 'err'); return; }
+      var programmeId = slug(programme), id = slug(name) + '-' + Date.now().toString(36);
+      var cohort = { id: id, name: name, programme: programme, programmeId: programmeId, state: 'Planning', curriculumVersion: programmeId + '-template-v1', createdAt: new Date().toISOString() };
+      peopleState.cohorts.push(cohort); peopleState.roster[id] = [];
+      peopleState.courseAssignmentsByCohort = peopleState.courseAssignmentsByCohort || {};
+      peopleState.courseAssignmentsByCohort[id] = programmeId === 'bookkeeping-accounting' ? content.assignments.map(function (a) { var copy = JSON.parse(JSON.stringify(a)); copy.id = id + '-' + a.id; copy.cohortId = id; copy.programmeId = programmeId; return copy; }) : [];
+      savePeople(); cohortSelect.innerHTML = peopleState.cohorts.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + ' · ' + esc(c.state) + '</option>'; }).join('');
+      cohortSelect.value = id; f.reset(); f.programme.value = programme; renderPeople(); msg($('#cohort-create-msg'), 'Created ' + name + ' as a separate planning workspace. Add course instructors and the roster, then review the programme content before opening it.');
+    };
     function renderPeople() {
       var cid = cohortSelect.value, cohort = peopleState.cohorts.filter(function (c) { return c.id === cid; })[0];
-      var locked = cohort.state === 'Historical';
+      if (!cohort) { cohort = peopleState.cohorts[0]; cohortSelect.value = cohort.id; }
+      cohortSelect.innerHTML = peopleState.cohorts.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cohort.id ? ' selected' : '') + '>' + esc(c.name) + ' · ' + esc(c.state) + ' · ' + esc(c.programme || 'Programme') + '</option>'; }).join('');
+      var historical = cohort.state === 'Historical', locked = cohort.state === 'Archived';
       $('#cohort-panel').innerHTML = '<div class="card"><strong>' + esc(cohort.name) + ' · ' + esc(cohort.state) + '</strong><p>Curriculum snapshot: <code>' + esc(cohort.curriculumVersion) + '</code></p>' +
-        (locked ? '<p class="muted">Historical cohort. Its curriculum and assignment history are read-only in this presentation workflow.</p>' : '<p class="muted">New cohort workspace. No roster or activity has been added.</p>') +
+        (locked ? '<p class="muted">' + (historical ? 'Historical cohort' : 'Archived cohort') + '. Its curriculum and assignment history are read-only in this presentation workflow.</p>' : '<p class="muted">Cohort workspace. Add the roster, instructors, and reviewed programme materials before opening it.</p>') +
         '<p class="muted">Cohort ID: <code>' + esc(cohort.id) + '</code>. Cohort records are intended to remain attached to this ID.</p>' +
-        (locked ? '' : '<div class="field" style="max-width:260px"><label for="cohort-status">Cohort visibility status</label><select id="cohort-status"><option' + (cohort.state === 'Planning' ? ' selected' : '') + '>Planning</option><option' + (cohort.state === 'Active' ? ' selected' : '') + '>Active</option><option' + (cohort.state === 'Archived' ? ' selected' : '') + '>Archived</option></select></div>') + '</div>';
+        (locked ? '<p class="muted">This cohort was explicitly archived. Its records are read-only.</p>' : '<div class="field" style="max-width:320px"><label for="cohort-status">Cohort lifecycle</label><select id="cohort-status"><option value="Planning"' + (cohort.state === 'Planning' ? ' selected' : '') + '>Planning · prepare cohort</option><option value="Active"' + (cohort.state === 'Active' ? ' selected' : '') + '>Active · start cohort</option><option value="Historical"' + (historical ? ' selected' : '') + '>Historical · keep accessible</option><option value="Archived">Archive cohort · lock records</option></select><small class="muted">Cohort 13 remains accessible until a power user explicitly archives it. Archived records become read-only.</small></div>') + '</div>';
       var statusSelect = $('#cohort-status');
       if (statusSelect) statusSelect.onchange = function () { cohort.state = statusSelect.value; savePeople(); renderPeople(); renderActiveCohorts(); };
       var rosterIds = peopleState.roster[cid] || [];
@@ -1085,16 +1251,23 @@
       }).join('') : '<tr><td colspan="3" class="muted">No invitations created for this cohort.</td></tr>');
       $('#people-staff-table').innerHTML = '<tr><th>Name</th><th>Email</th><th>Role</th><th>Scope</th></tr>' + peopleState.staff.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.email) + '</td><td>' + esc(p.role) + '</td><td>' + (p.role === 'Instructor' ? 'Assigned course(s)' : p.role === 'Teaching Assistant' ? 'Assigned interns / cohorts' : 'Power user') + '</td></tr>'; }).join('');
       var cohortAssignments = peopleState.assignments.filter(function (a) { return a.cohortId === cid; });
-      $('#people-assignment-table').innerHTML = '<tr><th>Intern</th><th>Assigned TA</th><th>Course</th><th>Instructor</th><th>Effective dates</th><th>Status</th></tr>' + (cohortAssignments.length ? cohortAssignments.map(function (a) {
-        var intern = interns.filter(function (i) { return i.uid === a.internUid; })[0], ta = peopleState.staff.filter(function (p) { return p.id === a.taId; })[0], ins = peopleState.staff.filter(function (p) { return p.id === a.instructorId; })[0];
-        return '<tr><td>' + esc(intern ? intern.name : a.internUid) + '</td><td>' + esc(ta ? ta.name : 'Unassigned') + '</td><td>' + esc(a.courseId) + '</td><td>' + esc(ins ? ins.name : 'Unassigned') + '</td><td>' + esc(a.effectiveFrom || '') + ' – ' + esc(a.effectiveTo || '') + '</td><td>' + esc(a.status || 'Active') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="muted">No assignments for this cohort yet. The roster is empty.</td></tr>');
+      $('#people-assignment-table').innerHTML = '<tr><th>Intern</th><th>Assigned TA</th><th>Effective dates</th><th>Status</th></tr>' + (cohortAssignments.length ? cohortAssignments.map(function (a) {
+        var intern = interns.filter(function (i) { return i.uid === a.internUid; })[0], ta = peopleState.staff.filter(function (p) { return p.id === a.taId; })[0];
+        return '<tr><td>' + esc(intern ? intern.name : a.internUid) + '</td><td>' + esc(ta ? ta.name : 'Unassigned') + '</td><td>' + esc(a.effectiveFrom || '') + ' – ' + esc(a.effectiveTo || '') + '</td><td>' + esc(a.status || 'Active') + '</td></tr>';
+      }).join('') : '<tr><td colspan="4" class="muted">No TA assignments for this cohort yet.</td></tr>');
       var internOptions = interns.filter(function (i) { return rosterIds.indexOf(i.uid) >= 0; }).map(function (i) { return '<option value="' + esc(i.uid) + '">' + esc(i.name) + '</option>'; }).join('');
       $('select[name="intern"]', $('#people-assignment-form')).innerHTML = internOptions || '<option value="">No enrolled interns</option>';
       var tas = peopleState.staff.filter(function (p) { return p.role === 'Teaching Assistant'; }), insts = peopleState.staff.filter(function (p) { return p.role === 'Instructor'; });
       $('select[name="ta"]', $('#people-assignment-form')).innerHTML = tas.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('');
-      $('select[name="instructor"]', $('#people-assignment-form')).innerHTML = insts.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('');
       $('#people-assignment-form').hidden = locked || !interns.length;
+      $('#course-instructor-form').hidden = locked;
+      var courseNames = { accounting: 'Accounting', quickbooks: 'QuickBooks', 'soft-skills': 'Disciple Soft Skills' };
+      var instructorLinks = peopleState.courseInstructors.filter(function (a) { return a.cohortId === cid; });
+      $('#course-instructors-table').innerHTML = '<tr><th>Course</th><th>Instructor</th><th>Account</th><th>Status</th></tr>' + (instructorLinks.length ? instructorLinks.map(function (a) {
+        var p = peopleState.staff.filter(function (x) { return x.id === a.instructorId; })[0];
+        return '<tr><td>' + esc(courseNames[a.courseId] || a.courseId) + '</td><td>' + esc(p ? p.name : 'Unassigned') + '</td><td>' + esc(p && p.email || 'Account/invitation pending') + '</td><td>Assigned</td></tr>';
+      }).join('') : '<tr><td colspan="4" class="muted">No course instructors assigned to this cohort yet.</td></tr>');
+      $('select[name="instructor"]', $('#course-instructor-form')).innerHTML = insts.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('');
       $('#people-staff-form').hidden = locked;
       $('#staff-emails').value = peopleState.allowlist.join('\n');
     }
@@ -1104,7 +1277,7 @@
       if (!confirm('Unenroll this person from the selected cohort? Their past records and assignment history will be retained.')) return;
       peopleState.roster[cohortSelect.value] = (peopleState.roster[cohortSelect.value] || []).filter(function (x) { return x !== uid; });
       var ended = new Date().toISOString().slice(0, 10);
-      peopleState.assignments.forEach(function (a) { if (a.cohortId === cohortSelect.value && a.internUid === uid && !a.status) { a.status = 'Ended'; a.effectiveTo = ended; } });
+      peopleState.assignments.forEach(function (a) { if (a.cohortId === cohortSelect.value && a.internUid === uid && a.status !== 'Ended' && a.status !== 'Reassigned') { a.status = 'Ended'; a.effectiveTo = ended; } });
       savePeople(); renderPeople(); msg($('#people-msg'), 'Membership ended. Historical assignment rows were retained.');
     };
     $('#cohort-invites-table').onclick = async function (e) {
@@ -1136,9 +1309,18 @@
     };
     $('#people-assignment-form').onsubmit = function (e) {
       e.preventDefault(); var f = e.currentTarget;
-      if (cohortSelect.value === 'cohort-13') { msg($('#people-msg'), 'Cohort 13 is historical and locked. Create assignments in an active cohort.', 'err'); return; }
-      peopleState.assignments.push({ id: 'assign-' + Date.now().toString(36), cohortId: cohortSelect.value, internUid: f.intern.value, taId: f.ta.value, courseId: f.course.value.toLowerCase().replace(/[^a-z0-9]+/g, '-'), instructorId: f.instructor.value, effectiveFrom: new Date().toISOString().slice(0, 10), effectiveTo: '' });
-      savePeople(); renderPeople(); msg($('#people-msg'), 'Assignment saved for this cohort in this browser.');
+      if (cohortSelect.value === 'cohort-13') { msg($('#people-msg'), 'Cohort 13 is historical and locked. Create or change TA assignments in an active cohort.', 'err'); return; }
+      var today = new Date().toISOString().slice(0, 10), prior = peopleState.assignments.filter(function (a) { return a.cohortId === cohortSelect.value && a.internUid === f.intern.value && a.status !== 'Ended' && a.status !== 'Reassigned'; });
+      prior.forEach(function (a) { a.status = 'Reassigned'; a.effectiveTo = today; });
+      peopleState.assignments.push({ id: 'assign-' + Date.now().toString(36), cohortId: cohortSelect.value, internUid: f.intern.value, taId: f.ta.value, effectiveFrom: today, effectiveTo: '', status: 'Active' });
+      savePeople(); renderPeople(); msg($('#people-msg'), 'TA assignment saved for this intern and cohort.');
+    };
+    $('#course-instructor-form').onsubmit = function (e) {
+      e.preventDefault(); if (cohortSelect.value === 'cohort-13') { msg($('#people-msg'), 'Cohort 13 is historical and locked.', 'err'); return; }
+      var f = e.currentTarget, courseName = f.course.value.trim(), courseId = courseName.toLowerCase().indexOf('quickbooks') >= 0 ? 'quickbooks' : courseName.toLowerCase().indexOf('soft') >= 0 ? 'soft-skills' : courseName.toLowerCase().indexOf('account') >= 0 ? 'accounting' : courseName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), instructorId = f.instructor.value;
+      if (peopleState.courseInstructors.some(function (a) { return a.cohortId === cohortSelect.value && a.courseId === courseId && a.instructorId === instructorId; })) { msg($('#people-msg'), 'This instructor is already assigned to that course in this cohort.', 'err'); return; }
+      peopleState.courseInstructors.push({ id: 'ci-' + Date.now().toString(36), cohortId: cohortSelect.value, courseId: courseId, instructorId: instructorId });
+      savePeople(); renderPeople(); msg($('#people-msg'), 'Instructor assigned to the course for this cohort. Multiple instructors can share a course.');
     };
     $('#save-staff').onclick = function () {
       var list = $('#staff-emails').value.split(/[\s,;]+/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);

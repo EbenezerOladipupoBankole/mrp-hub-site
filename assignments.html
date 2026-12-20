@@ -14,7 +14,9 @@
 <header class="site-header" id="site-header"></header>
 <main>
 <h1 class="page-title">Assignments and tests</h1>
-<div class="note">There are two sets of milestone tests (Accounting and QuickBooks). The pass mark is 80%, and tests close at the deadline.<div id="test-weeks"></div></div>
+<div class="note" id="assignment-intro">There are two sets of milestone tests (Accounting and QuickBooks). The pass mark is 80%, and tests close at the deadline.<div id="test-weeks"></div></div>
+<div id="role-cohort-tools"></div>
+<div id="assignment-cohort" aria-live="polite"></div>
 <div id="assign-msg" aria-live="polite"></div>
 <div class="wrap"><table id="assign-table"></table></div>
 <p class="muted">To submit, upload your work to Google Drive, OneDrive or similar, set it so your TA can view it, and paste the link.</p>
@@ -29,14 +31,16 @@
 </form>
 </dialog>
 
-<h2>Certification tracker</h2>
+<section id="cert-section"><h2>Certification tracker</h2>
 <div class="wrap"><table id="certs"></table></div>
 <p class="muted" id="tracker-where"></p>
+</section>
 
-<h2 id="typing">Typing speed tracker</h2>
+<section id="typing-section"><h2 id="typing">Typing speed tracker</h2>
 <p id="typing-link"></p>
 <p class="row"><input id="wpm" type="number" min="1" max="250" placeholder="Words per minute" aria-label="Words per minute"> <button id="add">Save score</button></p>
 <p id="scores" aria-live="polite"></p>
+</section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/config.js"></script>

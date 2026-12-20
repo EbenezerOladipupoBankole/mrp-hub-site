@@ -18,6 +18,13 @@
   }
   function nowISO() { return new Date().toISOString(); }
   function normEmail(e) { return String(e || '').trim().toLowerCase(); }
+  function courseKey(c) {
+    c = String(c || '').toLowerCase();
+    if (c.indexOf('quickbooks') >= 0) return 'quickbooks';
+    if (c.indexOf('soft') >= 0) return 'soft-skills';
+    if (c.indexOf('account') >= 0) return 'accounting';
+    return c.trim();
+  }
 
   /* ------------------------------------------------------------------ */
   /* Demo store                                                          */
@@ -39,14 +46,16 @@
           { uid: 'u_coordinator', name: 'Demo Coordinator', email: 'coordinator@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
           { uid: 'u_staff', name: 'Demo Coordinator', email: 'staff@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
           { uid: 'staff-ta-demo', name: 'Demo Teaching Assistant', email: 'ta@demo.test', pw: 'demo1234', demoRole: 'ta' },
-          { uid: 'staff-accounting-demo', name: 'Accounting Instructor', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
-          { uid: 'staff-qb-demo', name: 'QuickBooks Instructor', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' },
+          { uid: 'staff-accounting-demo', name: 'Doug Barton (Demo)', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
+          { uid: 'staff-qb-demo', name: 'Jenny Groberg (Demo)', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' },
+          { uid: 'staff-soft-demo', name: 'Rebecca Archibald (Demo)', email: 'softskills.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Soft Skills' },
+          { uid: 'staff-byu-accounting-demo', name: 'BYU Accounting Instructor (Demo)', email: 'byu.accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
           { uid: 'u_intern', name: 'Demo Intern', email: 'intern@demo.test', pw: 'demo1234' },
           { uid: 'u_a', name: 'Intern A', email: 'intern.a@demo.test', pw: 'demo1234' },
           { uid: 'u_b', name: 'Intern B', email: 'intern.b@demo.test', pw: 'demo1234' },
           { uid: 'u_c', name: 'Intern C', email: 'intern.c@demo.test', pw: 'demo1234' }
         ],
-        staffEmails: ['admin@demo.test', 'manager@demo.test', 'coordinator@demo.test', 'staff@demo.test', 'ta@demo.test', 'accounting.instructor@demo.test', 'quickbooks.instructor@demo.test'],
+        staffEmails: ['admin@demo.test', 'manager@demo.test', 'coordinator@demo.test', 'staff@demo.test', 'ta@demo.test', 'accounting.instructor@demo.test', 'quickbooks.instructor@demo.test', 'softskills.instructor@demo.test', 'byu.accounting.instructor@demo.test'],
         session: null,
         content: null,
         progress: {
@@ -75,7 +84,7 @@
       for (var w = 1; w <= 15; w++) {
         if (missing.indexOf(w) >= 0) continue;
         var reviewed = w <= 12, revise = uid === 'u_b' && w === 5;
-        out.push({ id: 's_' + uid + '_' + w, uid: uid, name: name, assignmentId: 'a' + w, link: 'https://example.com/week' + w + '-' + uid,
+        out.push({ id: 's_' + uid + '_' + w, uid: uid, name: name, cohortId: 'cohort-13', assignmentId: 'a' + w, link: 'https://example.com/week' + w + '-' + uid,
           note: '', status: revise ? 'Needs revision' : reviewed ? 'Reviewed' : 'Submitted',
           feedback: revise ? 'Please check your trial balance totals and resubmit.' : reviewed ? 'Good work. Clear and accurate.' : '',
           submittedAt: new Date(start + ((w - 1) * 7 + 5) * 864e5).toISOString() });
@@ -99,12 +108,18 @@
             { uid: 'u_manager', name: 'Demo Manager', email: 'manager@demo.test', pw: 'demo1234', demoRole: 'manager' },
             { uid: 'u_coordinator', name: 'Demo Coordinator', email: 'coordinator@demo.test', pw: 'demo1234', demoRole: 'coordinator' },
             { uid: 'staff-ta-demo', name: 'Demo Teaching Assistant', email: 'ta@demo.test', pw: 'demo1234', demoRole: 'ta' },
-            { uid: 'staff-accounting-demo', name: 'Accounting Instructor', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
-            { uid: 'staff-qb-demo', name: 'QuickBooks Instructor', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' }
+            { uid: 'staff-accounting-demo', name: 'Doug Barton (Demo)', email: 'accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' },
+            { uid: 'staff-qb-demo', name: 'Jenny Groberg (Demo)', email: 'quickbooks.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'QuickBooks' },
+            { uid: 'staff-soft-demo', name: 'Rebecca Archibald (Demo)', email: 'softskills.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Soft Skills' },
+            { uid: 'staff-byu-accounting-demo', name: 'BYU Accounting Instructor (Demo)', email: 'byu.accounting.instructor@demo.test', pw: 'demo1234', demoRole: 'instructor', assignedCourse: 'Accounting' }
           ];
           var changed = false;
           d.users.forEach(function (u) { if (u.uid === 'u_staff' && !u.demoRole) { u.demoRole = 'coordinator'; changed = true; } });
-          additions.forEach(function (u) { if (!d.users.some(function (x) { return x.uid === u.uid; })) { d.users.push(u); changed = true; } });
+          additions.forEach(function (u) {
+            var old = d.users.filter(function (x) { return x.uid === u.uid; })[0];
+            if (!old) { d.users.push(u); changed = true; }
+            else if (old.name !== u.name || old.demoRole !== u.demoRole || old.assignedCourse !== u.assignedCourse) { Object.assign(old, u); changed = true; }
+          });
           d.staffEmails = (d.staffEmails || []).concat(additions.map(function (u) { return u.email; })).filter(function (e, i, a) { return a.indexOf(e) === i; });
           if (changed) save(d);
           return d;
@@ -123,6 +138,48 @@
       current = u ? publicUser(u, d) : null;
     }
     function requireStaff() { if (!current || current.role === 'intern') throw new Error('Staff only.'); }
+    function assignedInternUids() {
+      try {
+        var p = JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null');
+        if (p && p.assignments) return p.assignments.filter(function (a) { return a.taId === current.uid && a.status !== 'Ended' && a.status !== 'Reassigned'; }).map(function (a) { return a.internUid; });
+      } catch (e) {}
+      return current && current.uid === 'staff-ta-demo' ? ['u_a', 'u_b'] : [];
+    }
+    function peopleScope() { try { return JSON.parse(localStorage.getItem('mrpHubPeopleAssignments_v1') || 'null') || {}; } catch (e) { return {}; } }
+    function courseAssignments(d, cohortId) {
+      var p = peopleScope(), list = p.courseAssignmentsByCohort && p.courseAssignmentsByCohort[cohortId];
+      if (list) return list;
+      return (mergeContent(d.content).assignments || []).map(function (a) { var copy = clone(a); if (cohortId !== 'cohort-13') copy.id = cohortId + '-' + copy.id; copy.cohortId = cohortId; return copy; });
+    }
+    function instructorCohortIds(course) {
+      var p = peopleScope();
+      var found = (p.courseInstructors || []).filter(function (a) { return a.instructorId === current.uid && courseKey(a.courseId) === courseKey(course); }).map(function (a) { return a.cohortId; });
+      if (!found.length && !p.courseInstructors) {
+        var known = ['staff-accounting-demo', 'staff-byu-accounting-demo'].indexOf(current.uid) >= 0 ? 'accounting' : current.uid === 'staff-qb-demo' ? 'quickbooks' : current.uid === 'staff-soft-demo' ? 'soft-skills' : '';
+        if (known && courseKey(course) === known) return ['cohort-13', 'cohort-14'];
+      }
+      return found;
+    }
+    function mayAccessSubmission(s, d) {
+      if (!current) return false;
+      if (['admin', 'manager', 'coordinator', 'staff'].indexOf(current.role) >= 0) return true;
+      if (current.role === 'ta') return assignedInternUids().indexOf(s.uid) >= 0;
+      if (current.role === 'instructor') {
+        var cohortId = s.cohortId || 'cohort-13';
+        if (instructorCohortIds(current.assignedCourse).indexOf(cohortId) < 0) return false;
+        var a = courseAssignments(d, cohortId).filter(function (x) { return x.id === s.assignmentId; })[0];
+        return !!a && courseKey(a.course) === courseKey(current.assignedCourse);
+      }
+      return false;
+    }
+    function mayReviewSubmission(s, d) {
+      if (!mayAccessSubmission(s, d)) return false;
+      if (current.role === 'instructor' || current.role === 'ta') {
+        var cohortId = s.cohortId || 'cohort-13', p = peopleScope(), c = (p.cohorts || []).filter(function (x) { return x.id === cohortId; })[0];
+        return !(c && c.state === 'Archived');
+      }
+      return true;
+    }
 
     return {
       mode: 'demo',
@@ -147,14 +204,29 @@
 
       getContent: async function () { return mergeContent(db().content); },
       saveContent: async function (c) { requireStaff(); var d = db(); d.content = c; save(d); },
+      getAssignmentsForCohort: async function (cohortId) { var d = db(); return courseAssignments(d, cohortId); },
+      getCourseAssignments: async function (course, cohortId) { var d = db(); return courseAssignments(d, cohortId).filter(function (a) { return courseKey(a.course) === courseKey(course); }); },
+      saveCourseAssignments: async function (course, cohortId, list) {
+        requireStaff();
+        if (current.role === 'instructor' && courseKey(course) !== courseKey(current.assignedCourse)) throw new Error('You can only manage assignments for your assigned course.');
+        if (current.role === 'instructor' && instructorCohortIds(course).indexOf(cohortId) < 0) throw new Error('You are not assigned to this course in the selected cohort.');
+        var cohort = (peopleScope().cohorts || []).filter(function (x) { return x.id === cohortId; })[0];
+        if (cohort && cohort.state === 'Archived') throw new Error('Archived cohort assignments are read-only.');
+        if (['admin', 'manager', 'coordinator', 'staff', 'instructor'].indexOf(current.role) < 0) throw new Error('You cannot manage course assignments.');
+        if ((list || []).some(function (a) { return courseKey(a.course) !== courseKey(course) || a.cohortId !== cohortId; })) throw new Error('The assignment list must stay within this course and cohort.');
+        var p = peopleScope(); p.courseAssignmentsByCohort = p.courseAssignmentsByCohort || {};
+        var currentList = courseAssignments(db(), cohortId).filter(function (a) { return courseKey(a.course) !== courseKey(course); });
+        p.courseAssignmentsByCohort[cohortId] = currentList.concat(clone(list || []));
+        localStorage.setItem('mrpHubPeopleAssignments_v1', JSON.stringify(p));
+      },
 
       getProgress: async function (uid) { return db().progress[uid] || {}; },
       allProgress: async function () { requireStaff(); return db().progress; },
       saveProgress: async function (uid, p) { var d = db(); d.progress[uid] = p; save(d); },
 
       getRecord: async function (uid) { return db().records[uid] || {}; },
-      allRecords: async function () { requireStaff(); return db().records; },
-      saveRecord: async function (uid, r) { requireStaff(); var d = db(); d.records[uid] = r; save(d); },
+      allRecords: async function () { requireStaff(); var d = db(); if (current.role === 'ta') { var out = {}; assignedInternUids().forEach(function (uid) { if (d.records[uid]) out[uid] = d.records[uid]; }); return out; } return d.records; },
+      saveRecord: async function (uid, r) { requireStaff(); if (current.role === 'ta' && assignedInternUids().indexOf(uid) < 0) throw new Error('You can only update attendance for your assigned interns.'); var d = db(); d.records[uid] = r; save(d); },
 
       listInterns: async function () {
         requireStaff(); var d = db();
@@ -172,12 +244,15 @@
         if (!current) return [];
         return db().submissions.filter(function (s) { return s.uid === current.uid; });
       },
-      allSubmissions: async function () { requireStaff(); return db().submissions; },
+      allSubmissions: async function () { requireStaff(); var d = db(); return d.submissions.filter(function (s) { return mayAccessSubmission(s, d); }); },
       updateSubmission: async function (id, patch) {
         requireStaff(); var d = db();
-        d.submissions.forEach(function (s) { if (s.id === id) Object.assign(s, patch); });
+        var target = d.submissions.filter(function (s) { return s.id === id; })[0];
+        if (!target || !mayReviewSubmission(target, d)) throw new Error('You cannot review this submission under your demo role.');
+        Object.assign(target, patch);
         save(d);
       },
+
 
       getStaffEmails: async function () { return db().staffEmails.slice(); },
       saveStaffEmails: async function (list) { requireStaff(); var d = db(); d.staffEmails = list.map(normEmail).filter(Boolean); save(d); refresh(); }
@@ -261,6 +336,9 @@
         catch (e) { return mergeContent(null); }
       },
       saveContent: wrap(async function (c) { await fs.doc('content/site').set(c); }),
+      getAssignmentsForCohort: async function () { var s = await fs.doc('content/site').get(), c = mergeContent(s.exists ? s.data() : null); return c.assignments || []; },
+      getCourseAssignments: async function (course) { var s = await fs.doc('content/site').get(), c = mergeContent(s.exists ? s.data() : null); return c.assignments.filter(function (a) { return courseKey(a.course) === courseKey(course); }); },
+      saveCourseAssignments: async function () { throw new Error('Cohort- and course-scoped assignment editing is not enabled in Firebase yet. Add the course assignment collection and reviewed Firestore rules before enabling this account.'); },
 
       getProgress: wrap(async function (uid) { var s = await fs.doc('progress/' + uid).get(); return s.exists ? s.data() : {}; }),
       saveProgress: wrap(async function (uid, p) { await fs.doc('progress/' + uid).set(p); }),

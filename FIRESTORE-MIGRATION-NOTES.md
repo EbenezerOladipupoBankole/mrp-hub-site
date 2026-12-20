@@ -9,9 +9,12 @@ This document describes the intended shared-data shape for the People & Assignme
 - `users/{uid}` — identity profile only. Authentication UID is the stable key; email is a contact attribute, not the authorization key.
 - `cohortMemberships/{membershipId}` — `cohortId`, `internUid`, status (`invited`, `active`, `ended`), effective dates, inviter, and invite metadata as appropriate. A learner can have separate memberships across cohorts without reusing or moving old progress. Unenrollment ends a membership; it does not erase historical records.
 - `staffRoles/{uid}` — staff role and programme/cohort/course scopes. Avoid a client-editable email allowlist as the authorization source.
-- `internAssignments/{assignmentId}` — `cohortId`, `internUid`, `taUid`, `courseId`, optional `instructorUid`, effective dates, created/updated metadata, and an ended/replaced status. Keep prior assignment rows for history instead of overwriting who was responsible.
+- `programmes/{programmeId}` — programme name and a catalogue of stable `courseId` values. Each cohort references a programme; cohort membership automatically includes that programme’s courses unless an explicit exception is recorded.
+- `internAssignments/{assignmentId}` — `cohortId`, `internUid`, `taUid`, effective dates, created/updated metadata, and an ended/reassigned status. This assigns a TA to an intern once for the cohort; it does not assign the intern to just one class.
+- `courseInstructorAssignments/{assignmentId}` — `cohortId`, `programmeId`, `courseId`, `instructorUid`, effective dates, and status. Store one row per instructor-course relationship so a course can have several instructors and one instructor can teach several courses.
+- `courseAssignments/{assignmentId}` — `cohortId`, `programmeId`, `courseId`, week, task, instructions, due date, author, and revision metadata. Instructors can edit only rows for courses assigned to them; power users can manage all courses.
 - `records/{recordId}` — include `cohortId`, `internUid`, and the relevant record type. Suggested subcollections: `attendance`, `milestones`, and `typingLogs`; each event should carry its cohort and author IDs.
-- `submissions/{submissionId}` and `progress/{progressId}` — include `cohortId`, `internUid`, `courseId`, assignment/module ID, timestamps, and status as relevant.
+- `submissions/{submissionId}` and `progress/{progressId}` — include `cohortId`, `internUid`, `courseId`, assignment/module ID, timestamps, and status as relevant. Instructors can review all cohort submissions for their assigned course; TAs can review submissions from their assigned interns across the programme’s courses.
 - `auditEvents/{eventId}` — append-only role, membership, assignment, and record-change events with actor, target, cohort, action, timestamp, and changed fields where appropriate.
 
 ## Access behavior to enforce in server rules

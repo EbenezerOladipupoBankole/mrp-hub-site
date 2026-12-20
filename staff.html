@@ -66,7 +66,8 @@
 <section class="tab" id="people">
 <h2>People &amp; Assignments</h2>
 <p class="note"><strong>Local prototype data:</strong> changes are saved only in this browser. This screen demonstrates the proposed workflow and Firestore-shaped IDs; it does not grant real permissions. Core Firestore rules and shared storage are a later implementation stage.</p>
-<div class="field" style="max-width:420px"><label for="people-cohort">Working cohort</label><select id="people-cohort"><option value="cohort-13">Cohort 13 · Historical</option><option value="cohort-14">Cohort 14 · Planning</option><option value="cohort-15">Cohort 15 · Planning</option></select></div>
+<div class="field" style="max-width:420px"><label for="people-cohort">Working cohort</label><select id="people-cohort"></select><small class="muted">Choose a cohort to manage its roster, staff assignments, and lifecycle.</small></div>
+<form id="cohort-create-form" class="card"><h3>Create a new cohort</h3><p class="muted">Start a separate planning workspace for a programme or internship track. Existing cohorts and their historical records stay attached to their original cohort.</p><div class="row"><label>Cohort name <input name="name" placeholder="Cohort 16" required></label><label>Programme / internship track <input name="programme" value="Bookkeeping/Accounting" required></label><button>Create cohort</button></div><div id="cohort-create-msg" aria-live="polite"></div></form>
 <div id="cohort-panel"></div>
 <h3>Cohort roster</h3><p class="muted">Existing accounts can be enrolled directly. Removing a learner ends their cohort membership while retaining historical assignment records.</p><div class="wrap"><table id="cohort-roster-table"></table></div>
 <form id="cohort-roster-form" class="row"><select name="intern" aria-label="Existing account to enroll"></select><button>Enroll existing account</button></form>
@@ -77,10 +78,14 @@
 <div class="wrap"><table id="people-staff-table"></table></div>
 <form id="people-staff-form" class="row"><input name="name" required placeholder="Staff name" aria-label="Staff name"><input name="email" type="email" required placeholder="Email" aria-label="Staff email"><select name="role" aria-label="Role"><option>Teaching Assistant</option><option>Instructor</option></select><button>Add staff member</button></form>
 <h3>Staff sign-in allowlist</h3><p class="muted">Prototype list only. Adding an address here does not create an account or secure access; real access will require verified accounts and server-enforced roles.</p><textarea id="staff-emails" rows="4" aria-label="Staff emails, one per line"></textarea><p><button id="save-staff">Save allowlist in this browser</button> <span id="staff-msg" aria-live="polite"></span></p>
-<h3>Intern-to-TA and instructor-to-course assignments</h3>
-<p class="muted">Assignments are cohort-specific and use stable user and course IDs. Cohort 13 is shown as historical; Cohort 15 starts with no roster or assignments.</p>
+<h3>Intern-to-TA assignments</h3>
+<p class="muted">Each intern is automatically enrolled in every course offered by their programme. Assign the TA to the intern and cohort once; the TA can then support that intern across their courses.</p>
 <div class="wrap"><table id="people-assignment-table"></table></div>
-<form id="people-assignment-form" class="row"><select name="intern" required aria-label="Intern"></select><select name="ta" required aria-label="Teaching Assistant"></select><select name="course" required aria-label="Course"><option>Bookkeeping/Accounting</option><option>QuickBooks</option><option>Disciple Soft Skills</option></select><select name="instructor" required aria-label="Instructor"></select><button>Save assignment</button></form>
+<form id="people-assignment-form" class="row"><select name="intern" required aria-label="Intern"></select><select name="ta" required aria-label="Teaching Assistant"></select><button>Assign or reassign TA</button></form>
+<h3>Instructor-to-course assignments</h3>
+<p class="muted">Assign one or more instructors to each course in this cohort. One instructor can teach multiple courses. Course IDs are programme-specific so the same pattern can support other internship tracks.</p>
+<div class="wrap"><table id="course-instructors-table"></table></div>
+<form id="course-instructor-form" class="row"><input name="course" list="programme-course-options" placeholder="Course name" required aria-label="Course"><datalist id="programme-course-options"><option value="Accounting"><option value="QuickBooks"><option value="Disciple Soft Skills"></datalist><select name="instructor" required aria-label="Instructor"></select><button>Add instructor to course</button></form>
 <div id="people-msg" aria-live="polite"></div>
 <p class="note">The existing Dashboard, Submissions, and Operations tracker still display the current legacy demo dataset. Cohort-specific filtering of those records, invitation validation, plus secure role scopes, belongs in the shared Firestore migration. This screen presents the workflow without implying that access is already enforced.</p>
 </section>

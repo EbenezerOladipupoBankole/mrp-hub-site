@@ -40,14 +40,17 @@ that browser. Demo accounts (password `demo1234`):
 - `manager@demo.test` – Manager view
 - `coordinator@demo.test` – Coordinator view
 - `ta@demo.test` – assigned-intern TA workspace
-- `accounting.instructor@demo.test` – Accounting-only instructor workspace
-- `quickbooks.instructor@demo.test` – QuickBooks-only instructor workspace
+- `accounting.instructor@demo.test` – Doug Barton’s Accounting demo workspace
+- `byu.accounting.instructor@demo.test` – additional BYU Accounting instructor demo workspace
+- `quickbooks.instructor@demo.test` – Jenny Groberg’s QuickBooks demo workspace
+- `softskills.instructor@demo.test` – Rebecca Archibald’s Soft Skills demo workspace
 - `intern@demo.test` – intern view (Intern A, B and C are sample interns too)
 
-The instructor workspace filters the prototype's weekly session topics,
-assignments and schedule to the demo account's assigned course. This is a
-browser-side demonstration only; Firebase roles and Firestore rules must
-enforce course access before real instructor accounts are used.
+The instructor workspace filters weekly session topics, assignments and
+schedule to the demo account's course. Instructors can add or edit assignments
+for that course and review its submissions. This is a browser-side
+demonstration only; Firebase roles and Firestore rules must enforce course
+access before real instructor accounts are used.
 The TA workspace similarly demonstrates assigned-intern attendance and
 submission review. Admin, Manager, and Coordinator accounts open the full
 Staff workspace. All role boundaries are simulated in local demo mode.
