@@ -21,7 +21,10 @@ const LINK = '{{invitation_link}}';
 module.exports = function (r, deps) {
   const { store, cfg, keys } = deps;
 
-  function linkFor(token) { return cfg.publicUrl + '/invite.html?token=' + encodeURIComponent(token); }
+  function linkFor(token, req) {
+    const base = cfg.publicUrl || ((cfg.secureCookies ? 'https://' : 'http://') + String(req.headers.host || 'localhost').replace(/[^\w.:-]/g, ''));
+    return base + '/invite.html?token=' + encodeURIComponent(token);
+  }
   function expiry() { return new Date(Date.now() + (store.db.settings.inviteExpiryDays || 7) * 864e5).toISOString(); }
 
   function emailInvite(inv, attempt) {
@@ -164,12 +167,12 @@ module.exports = function (r, deps) {
   });
 
   /* Copy Link: returns the existing active link. Does not change the token. */
-  r.get('/api/invitations/:id/link', ({ ctx, params }) => {
+  r.get('/api/invitations/:id/link', ({ ctx, params, req }) => {
     const inv = getInvitation(ctx, params.id);
     if (M.invitationStatus(inv) !== 'sent') throw new HttpError(409, 'Only an active invitation has a link to copy. Use Regenerate or Re-invite.');
     L.audit(ctx, 'invitation.link_copied', 'invitation', inv.id, { programmeId: inv.programmeId, cohortId: inv.cohortId });
     store.save();
-    return { link: linkFor(keys.decrypt(inv.tokenEnc)), expiresAt: inv.expiresAt };
+    return { link: linkFor(keys.decrypt(inv.tokenEnc), req), expiresAt: inv.expiresAt };
   });
 
   r.post('/api/invitations/:id/regenerate', ({ ctx, body, params }) => {

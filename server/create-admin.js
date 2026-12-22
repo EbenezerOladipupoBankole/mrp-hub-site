@@ -21,4 +21,4 @@ store.insert('invitations', { id: newId('inv'), kind: 'staff', email, programmeI
   batchId: null, previousInvitationId: null, invitedBy: null, createdAt: now(), history: [{ at: now(), action: 'created', by: 'create-admin script' }] });
 store.save();
 console.log('Admin invitation created for ' + email + '. Open this link within 48 hours (it works once):');
-console.log(config.publicUrl + '/invite.html?token=' + token);
+console.log((config.publicUrl || 'http://localhost:' + config.port) + '/invite.html?token=' + token);

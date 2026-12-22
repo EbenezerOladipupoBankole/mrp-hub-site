@@ -9,7 +9,8 @@
  *   HUB_DEMO_MODE  "1" (default) = stakeholder demonstration: seeded fictional
  *                  data, demo sign-in panel, role switcher, simulated email.
  *                  "0" = no demo accounts, no role switcher, no reset.
- *   HUB_PUBLIC_URL base address used in invitation links (default http://localhost:PORT)
+ *   HUB_PUBLIC_URL base address used in invitation links (default: the address
+ *                  the Power User is using, e.g. http://localhost:3000)
  *   HUB_SECURE_COOKIES "1" when served over HTTPS.
  *
  * MRP decisions that are still open are kept configurable in `policy` below
@@ -23,7 +24,8 @@ function load(env = process.env) {
     port,
     dataDir: path.resolve(env.HUB_DATA_DIR || path.join(__dirname, '..', 'data')),
     demoMode: env.HUB_DEMO_MODE !== '0',
-    publicUrl: (env.HUB_PUBLIC_URL || 'http://localhost:' + port).replace(/\/$/, ''),
+    // Base address for invitation links. When unset, the address the request came in on is used.
+    publicUrl: env.HUB_PUBLIC_URL ? env.HUB_PUBLIC_URL.replace(/\/$/, '') : null,
     secureCookies: env.HUB_SECURE_COOKIES === '1',
     sessionHours: 12,
     maxUploadBytes: 5 * 1024 * 1024,

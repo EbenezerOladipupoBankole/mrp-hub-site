@@ -10,8 +10,8 @@
   "scripts": {
     "start": "node server/index.js",
     "start:standard": "node -e \"process.env.HUB_DEMO_MODE='0';require('./server/index.js')\"",
-    "test": "node --test tests/api/",
-    "test:browser": "node --test --test-concurrency=1 tests/browser/",
+    "test": "node --test \"tests/api/*.test.js\"",
+    "test:browser": "node --test --test-concurrency=1 \"tests/browser/*.test.js\"",
     "test:all": "npm test && npm run test:browser"
   },
   "devDependencies": {

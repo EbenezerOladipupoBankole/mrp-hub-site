@@ -104,7 +104,7 @@
     }).join('') + '</tr></thead><tbody>' + rows.map(function (r, i) {
       return '<tr' + (opts.rowAttr ? ' ' + opts.rowAttr(r, i) : '') + '>' + cols.map(function (c) {
         var v = c.render ? c.render(r, i) : esc(r[c.key]);
-        return '<td data-label="' + esc(c.label.replace(/<[^>]+>/g, '')) + '"' + (c.num ? ' class="num"' : c.full ? ' class="full"' : '') + '>' + (v === '' || v == null ? '<span class="muted">–</span>' : v) + '</td>';
+        return '<td data-label="' + esc(c.label.replace(/<[^>]+>/g, '')) + '"' + (c.num ? ' class="num"' : c.full ? ' class="full"' : '') + '><div class="cv">' + (v === '' || v == null ? '<span class="muted">–</span>' : v) + '</div></td>';
       }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
@@ -242,6 +242,10 @@
     }
     btns.forEach(function (b) { b.setAttribute('role', 'tab'); b.onclick = function () { show(b.getAttribute('data-tab')); }; });
     container.setAttribute('role', 'tablist');
+    window.addEventListener('hashchange', function () {
+      var id = location.hash.slice(1);
+      if (btns.some(function (b) { return b.getAttribute('data-tab') === id; })) show(id);
+    });
     var h = location.hash.slice(1);
     show(btns.some(function (b) { return b.getAttribute('data-tab') === h; }) ? h : btns[0].getAttribute('data-tab'));
     return show;

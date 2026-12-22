@@ -273,7 +273,9 @@ button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid var(--
   .site-header nav a.account{margin:8px 0 0;text-align:center}
 }
 .demo-banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center}
-.demo-banner select{padding:3px 6px;font-size:13px;max-width:100%}
+.demo-banner select{padding:3px 6px;font-size:13px;max-width:100%;min-width:0;width:auto}
+.demo-banner label{max-width:100%;min-width:0}
+.demo-banner label select{flex:1 1 auto;max-width:calc(100vw - 90px)}
 .demo-banner button{padding:3px 10px;font-size:13px}
 
 /* Layout helpers */
@@ -299,6 +301,7 @@ button.link{background:none;border:0;color:var(--blue);padding:0;text-decoration
 .kv dt{color:var(--muted)}.kv dd{margin:0}
 .notice-bar{position:sticky;bottom:0;z-index:5;background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px 8px 0 0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px}
 .notice-bar button.secondary{color:#fff;border-color:rgba(255,255,255,.6)}
+.notice-bar[hidden],[hidden]{display:none!important}
 fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:10px 0}
 legend{font-weight:600;padding:0 6px}
 .checks label{display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0}
@@ -317,6 +320,7 @@ table.rt td.num,table.rt th.num{text-align:right}
   table.rt td::before{content:attr(data-label);font-weight:600;color:var(--muted);font-size:.88em}
   table.rt td.full{grid-template-columns:1fr}
   table.rt td.full::before{display:none}
+  table.rt td .cv{min-width:0;overflow-wrap:anywhere}
 }
 
 /* Dialogs */
