@@ -237,3 +237,114 @@ dialog.video-dialog{max-width:960px;width:94%;padding:0;background:#000;border:0
   .x-center{width:40%}
   .x-center>div{font-size:.8em}
 }
+
+/* =====================================================================
+   Hub extensions (operations platform). Same palette and components,
+   extended for staff workspaces, mobile layouts and accessibility.
+   ===================================================================== */
+@media(prefers-color-scheme:dark){button:not(.secondary):not(.danger):not(.link),.btn:not(.secondary):not(.gold):not(.ghost){color:#0f1226}.pill.warn{color:var(--gold)}.demo-banner{background:#3a2f0b;color:#ffe7a6}}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--gold);color:#1b2051;padding:8px 14px;z-index:100;font-weight:600}
+.skip-link:focus{left:8px;top:8px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+
+/* Header: primary links, "More" menu, account menu, mobile toggle */
+.site-header nav{gap:2px}
+.site-header nav a,.site-header .menu-btn{font-size:.95rem}
+.nav-toggle{display:none;background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff;padding:6px 12px}
+.site-header .menu{position:relative}
+.site-header .menu-btn{background:transparent;color:#fff;padding:8px 11px;border:0;border-bottom:3px solid transparent;border-radius:0}
+.site-header .menu-btn[aria-expanded=true],.site-header .menu-btn.on{border-color:var(--gold)}
+.site-header .menu-list{position:absolute;right:0;top:100%;min-width:220px;background:var(--navy);border:1px solid rgba(255,255,255,.2);border-radius:0 0 8px 8px;padding:6px 0;display:none;z-index:20}
+.site-header .menu-list.open{display:block}
+.site-header .menu-list a{display:block;padding:9px 16px;border:0}
+.site-header .menu-list a:hover,.site-header .menu-list a.on{background:rgba(255,255,255,.08)}
+.site-header .menu-list .who{color:#cfd3ea;font-size:.85rem;padding:6px 16px 8px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:4px}
+.count{display:inline-block;min-width:1.4em;padding:0 .4em;margin-left:4px;border-radius:99px;background:var(--gold);color:#1b2051;font-size:.75rem;font-weight:700;text-align:center;line-height:1.5em}
+@media(max-width:900px){
+  .nav-toggle{display:inline-block}
+  .site-header nav{display:none;width:100%;flex-direction:column;align-items:stretch;overflow:visible;padding-bottom:8px}
+  .site-header nav.open{display:flex}
+  .site-header nav a,.site-header .menu-btn{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left;width:100%}
+  .site-header nav a.on{border-left:4px solid var(--gold);border-bottom-color:rgba(255,255,255,.12)}
+  .site-header .menu-list{position:static;display:block;border:0;padding:0 0 0 12px;min-width:0}
+  .site-header .menu-btn{display:none}
+  .site-header nav a.account{margin:8px 0 0;text-align:center}
+}
+.demo-banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center}
+.demo-banner select{padding:3px 6px;font-size:13px;max-width:100%}
+.demo-banner button{padding:3px 10px;font-size:13px}
+
+/* Layout helpers */
+main.wide{max-width:1180px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0 14px}
+.toolbar .field{margin:0;min-width:160px;flex:1 1 160px;max-width:320px}
+.toolbar label{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.stats .card{padding:12px 14px}
+.stats .stat{font-size:1.6rem;line-height:1.1}
+.stats .k{color:var(--muted);font-size:.85rem}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+.actions button,.actions .btn{padding:5px 11px;font-size:.92rem}
+button.link{background:none;border:0;color:var(--blue);padding:0;text-decoration:underline;cursor:pointer}
+.sample-tag{display:inline-block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding:1px 7px;border-radius:4px;background:#fff4d6;color:#5a4300;vertical-align:2px}
+@media(prefers-color-scheme:dark){.sample-tag{background:#3a2f0b;color:#ffe7a6}}
+.empty{color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:8px;background:var(--card)}
+.pill.info{color:var(--blue);border-color:var(--blue)}
+.pill.muted{color:var(--muted)}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:1.4em}
+.section-head h2{margin:0}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.notice-bar{position:sticky;bottom:0;z-index:5;background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px 8px 0 0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px}
+.notice-bar button.secondary{color:#fff;border-color:rgba(255,255,255,.6)}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:10px 0}
+legend{font-weight:600;padding:0 6px}
+.checks label{display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0}
+.checks input{flex:none}
+.field .checks input,.checks input[type=checkbox],.checks input[type=radio],.field input[type=checkbox],.field input[type=radio]{width:18px;height:18px;padding:0}
+.toolbar .field.checks{min-width:0}
+
+/* Responsive tables: rows become cards on small screens */
+table.rt td.num,table.rt th.num{text-align:right}
+@media(max-width:640px){
+  table.rt,table.rt tbody,table.rt tr,table.rt td{display:block;width:100%}
+  table.rt thead,table.rt tr.head{display:none}
+  table.rt{background:transparent}
+  table.rt tr{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:6px 0}
+  table.rt td{border:0;padding:5px 12px;display:grid;grid-template-columns:40% 1fr;gap:8px;text-align:left!important}
+  table.rt td::before{content:attr(data-label);font-weight:600;color:var(--muted);font-size:.88em}
+  table.rt td.full{grid-template-columns:1fr}
+  table.rt td.full::before{display:none}
+}
+
+/* Dialogs */
+dialog.wide{max-width:860px}
+dialog{max-height:92vh;overflow:auto}
+dialog h2{margin-top:0}
+dialog .close-x{float:right;background:transparent;color:var(--ink);font-size:1.3rem;padding:0 6px}
+@media(max-width:560px){dialog{width:100%;max-width:100%;margin:0;max-height:100vh;height:100%;border-radius:0;padding:16px}}
+
+/* Reviews timeline and version comparison */
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{border-left:4px solid var(--line);padding:6px 0 10px 14px;margin-left:4px}
+.timeline li.ta{border-left-color:var(--blue)}
+.timeline li.instructor{border-left-color:var(--gold)}
+.timeline .meta{font-size:.88em;color:var(--muted)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.compare .card h4{margin:0 0 6px}
+.compare .changed{background:rgba(224,165,38,.18);border-radius:4px;padding:0 3px}
+@media(max-width:700px){.compare{grid-template-columns:1fr}}
+.pre{white-space:pre-wrap;word-break:break-word}
+
+/* Programme cards and landing pages */
+.programme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+a.programme-card{display:flex;flex-direction:column;gap:6px;font-weight:400}
+a.programme-card h3{margin:0}
+.steps{counter-reset:s;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px 12px 48px;position:relative}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:12px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem}
+.hero.slim{padding:32px 20px 70px}
+.hero.slim .hero-inner{grid-template-columns:1fr}
+@media(max-width:480px){main{padding:12px 12px 48px}h1.page-title{font-size:1.6rem}.site-header img{height:40px}body{font-size:16px}}

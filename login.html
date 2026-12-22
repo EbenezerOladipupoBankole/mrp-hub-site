@@ -4,48 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in · MRP Internship Hub</title>
-<meta name="description" content="Weekly lessons, assignments, schedule, resources and support for Mountain River Partners interns.">
-<link rel="icon" href="assets/favicon.png">
+<meta name="description" content="MRP Internship Hub: invitation-only internship operations for Mountain River Partners programmes.">
+<link rel="icon" href="/assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="/css/style.css">
 </head>
 <body data-page="login">
 <header class="site-header" id="site-header"></header>
 <main>
-<div class="auth-box" id="auth">
+<div class="auth-box">
 <div class="card">
-<div class="tabs" role="tablist">
-<button class="on" data-tab="tab-signin" type="button">Sign in</button>
-<button data-tab="tab-signup" type="button">Create account</button>
-</div>
+<h1 style="font-size:1.6rem;margin-top:0">Sign in</h1>
 <div id="auth-msg" aria-live="polite"></div>
-<div class="tab on" id="tab-signin">
-<form id="signin-form">
+<form id="signin-form" novalidate>
 <div class="field"><label for="si-email">Email</label><input id="si-email" name="email" type="email" autocomplete="email" required></div>
 <div class="field"><label for="si-pw">Password</label><input id="si-pw" name="password" type="password" autocomplete="current-password" required></div>
-<p class="row"><button type="submit">Sign in</button> <button type="button" class="secondary" id="forgot">Forgot password?</button></p>
+<p class="row"><button type="submit">Sign in</button></p>
 </form>
-<div id="demo-account-info" class="note hidden" style="margin-top:14px"><strong>Try a role-specific demo account</strong><p class="muted">All sample accounts use password <code>demo1234</code>. These role limits are simulated in this browser.</p><p class="row"><button type="button" class="secondary" data-demo-email="admin@demo.test">Administrator</button><button type="button" class="secondary" data-demo-email="manager@demo.test">Manager</button><button type="button" class="secondary" data-demo-email="coordinator@demo.test">Coordinator</button><button type="button" class="secondary" data-demo-email="ta@demo.test">Teaching Assistant</button><button type="button" class="secondary" data-demo-email="accounting.instructor@demo.test">Doug · Accounting</button><button type="button" class="secondary" data-demo-email="byu.accounting.instructor@demo.test">BYU · Accounting</button><button type="button" class="secondary" data-demo-email="quickbooks.instructor@demo.test">Jenny · QuickBooks</button><button type="button" class="secondary" data-demo-email="softskills.instructor@demo.test">Rebecca · Soft Skills</button><button type="button" class="secondary" data-demo-email="intern@demo.test">Intern</button></p></div>
+<p class="muted">New here? The Hub is invitation-only: use the personal link in your invitation email to register. Forgot your password? Contact your Programme Coordinator (password reset by email is not available in the prototype).</p>
 </div>
-<div class="tab" id="tab-signup">
-<form id="signup-form">
-<div class="field"><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" required></div>
-<div class="field"><label for="su-email">Email</label><input id="su-email" name="email" type="email" autocomplete="email" required></div>
-<div class="field"><label for="su-pw">Password (at least 6 characters)</label><input id="su-pw" name="password" type="password" autocomplete="new-password" minlength="6" required></div>
-<p><button type="submit">Create account</button></p>
-<p class="muted">New accounts are intern accounts. Coordinators give staff access from the Staff page.</p>
-</form>
-</div>
-</div>
+<div class="card hidden" id="demo-accounts" style="margin-top:14px"></div>
 </div>
 </main>
 <footer id="site-footer"></footer>
-<script src="js/config.js"></script>
-<script src="js/curriculum.js"></script>
-<script src="js/content.js"></script>
-<script src="js/store.js"></script>
-<script src="js/explainers.js"></script>
-<script src="js/app.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/pages/login.js"></script>
 </body>
 </html>

@@ -1,0 +1,7 @@
+# Runtime data: demo database, uploaded files and the server encryption key
+data/
+node_modules/
+test-results/
+*.tmp
+.env
+.env.*

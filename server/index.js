@@ -1,0 +1,13 @@
+'use strict';
+/* Start the MRP Internship Hub: `npm start` or `node server/index.js`. */
+const { createApp } = require('./app');
+
+const app = createApp();
+app.listen().then((port) => {
+  const mode = app.cfg.demoMode ? 'DEMO MODE (fictional data, simulated email)' : 'standard mode';
+  console.log('MRP Internship Hub running at http://localhost:' + port + ' - ' + mode);
+  console.log('Data file: ' + app.store.file);
+});
+function stop() { app.close().then(() => process.exit(0)); }
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

@@ -1,0 +1,70 @@
+/* Intern assignments: published assignments, submit (link or file), attempts and review history. */
+(function () {
+  var H = window.Hub, esc = H.esc;
+
+  function reviewsHtml(s) {
+    if (!s.reviews.length) return '<p class="muted">No feedback yet.</p>';
+    return '<ul class="timeline">' + s.reviews.map(function (r) {
+      return '<li class="' + r.role + '"><div class="meta"><strong>' + (r.role === 'ta' ? 'Teaching Assistant' : 'Instructor') + '</strong> · ' + esc(r.reviewerName) + ' · ' + H.fmtDateTime(r.createdAt) + ' · ' + H.status(r.status) + '</div>' +
+        '<div class="pre">' + esc(r.comment) + '</div>' + (r.recommendations ? '<div class="pre muted"><strong>Recommendations:</strong> ' + esc(r.recommendations) + '</div>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+  function officialText(s) {
+    return s.officialStatus === 'submitted' ? 'Waiting for the Instructor\'s decision' : H.label(s.officialStatus) + ' (Instructor decision)';
+  }
+
+  H.boot(function (s) {
+    return H.learningContext(H.$('#enrol-picker'), s).then(function (ctx) {
+      var e = ctx.enrolment;
+      function draw() {
+        return H.get('/api/me/assignments?enrolmentId=' + e.id).then(function (list) {
+          var t = H.today();
+          var head = '<p class="muted">' + esc(e.programme.name) + ' · ' + esc(e.cohort.name) + '. Only published assignments are shown. Submit a link to your work (Google Drive, OneDrive…) or upload a file (up to 5 MB, prototype storage).</p>' +
+            (ctx.writable ? '' : '<p class="note">This enrolment is read-only, so new submissions are closed.</p>');
+          H.$('#assignments').innerHTML = head + (list.length ? list.map(function (a) {
+            var last = a.submissions[0], late = !last && a.published.dueDate && a.published.dueDate < t;
+            var badge = last ? H.status(last.officialStatus) : late ? H.pill('Overdue', 'bad') : H.pill('Not submitted', 'muted');
+            return '<article class="card" id="a-' + esc(a.id) + '" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span class="muted">Week ' + esc(a.published.week) + ' · ' + esc(a.courseName) + ' · due ' + (H.fmtDate(a.published.dueDate) || '–') + '</span>' + badge + '</div>' +
+              '<h2 style="margin:.3em 0;font-size:1.2rem">' + esc(a.published.title) + '</h2>' + (a.published.instructions ? '<p class="pre">' + esc(a.published.instructions) + '</p>' : '') +
+              (last ? '<details' + (last.reviews.length ? ' open' : '') + '><summary>Your submissions (' + a.submissions.length + ') and feedback</summary>' + a.submissions.map(function (x) {
+                return '<div style="margin:10px 0;padding-top:8px;border-top:1px solid var(--line)"><div><strong>Attempt ' + x.attempt + '</strong> · ' + H.fmtDateTime(x.submittedAt) + '</div>' +
+                  '<div class="muted">Official status: ' + esc(officialText(x)) + ' · TA review: ' + esc(H.label(x.taStatus)) + '</div>' +
+                  (x.link ? '<div>Link: <a href="' + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.link) + '</a></div>' : '') +
+                  (x.file ? '<div>File: <a href="/api/files/' + esc(x.file.id) + '">' + esc(x.file.name) + '</a></div>' : '') + (x.note ? '<div class="muted pre">Note: ' + esc(x.note) + '</div>' : '') +
+                  '<h3 style="font-size:1rem;margin:.6em 0 .2em">Feedback history</h3>' + reviewsHtml(x) + '</div>';
+              }).join('') + '</details>' : '') +
+              (ctx.writable ? '<p><button type="button" data-submit="' + esc(a.id) + '"' + (last ? ' class="secondary"' : '') + '>' + (last ? 'Resubmit' : 'Submit work') + '</button></p>' : '') + '</article>';
+          }).join('') : '<p class="empty">No assignments have been published for this cohort yet.</p>');
+          var target = location.hash && H.$(location.hash.replace(/[^#\w-]/g, ''));
+          if (target) target.scrollIntoView();
+          H.$('#assignments').onclick = function (ev) {
+            var id = ev.target.getAttribute && ev.target.getAttribute('data-submit'); if (!id) return;
+            submitDialog(list.filter(function (x) { return x.id === id; })[0]);
+          };
+        });
+      }
+      function submitDialog(a) {
+        var d = H.openDialog('<h2>Submit: ' + esc(a.published.title) + '</h2><form id="sub-form" novalidate>' +
+          '<div class="field"><label for="sub-link">Link to your work</label><input id="sub-link" type="url" placeholder="https://..." inputmode="url"></div>' +
+          '<div class="field"><label for="sub-file">Or upload a file (PDF, Word, Excel, PowerPoint, CSV, text or image; up to 5 MB)</label><input id="sub-file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.pptx,.csv,.txt,.png,.jpg,.jpeg"></div>' +
+          '<div class="field"><label for="sub-note">Note for your TA and Instructor (optional)</label><textarea id="sub-note" rows="3" maxlength="2000"></textarea></div>' +
+          '<p class="muted">Check that your TA and Instructor can open the link. Uploaded files are kept in the prototype\'s local storage.</p>' +
+          '<div id="sub-msg" aria-live="polite"></div><p class="row"><button type="submit">Submit</button> <button type="button" class="secondary" id="sub-cancel">Cancel</button></p></form>', { title: 'Submit work' });
+        H.$('#sub-cancel', d).onclick = function () { d.close(); };
+        H.$('#sub-form', d).onsubmit = function (ev) {
+          ev.preventDefault();
+          var link = H.$('#sub-link', d).value.trim(), file = H.$('#sub-file', d).files[0], note = H.$('#sub-note', d).value.trim(), b = H.$('button[type=submit]', d);
+          if (!link && !file) return H.msg(H.$('#sub-msg', d), 'Add a link or choose a file.', 'err');
+          if (link && !/^https?:\/\//i.test(link)) return H.msg(H.$('#sub-msg', d), 'The link must start with https://', 'err');
+          if (file && file.size > 5 * 1048576) return H.msg(H.$('#sub-msg', d), 'The file is larger than 5 MB.', 'err');
+          b.disabled = true; H.msg(H.$('#sub-msg', d), file ? 'Uploading…' : 'Submitting…');
+          var up = file ? H.readFileBase64(file).then(function (data) { return H.post('/api/files', { name: file.name, data: data }); }) : Promise.resolve(null);
+          up.then(function (f) { return H.post('/api/submissions', { enrolmentId: e.id, assignmentId: a.id, link: link, note: note, fileId: f ? f.id : null }); })
+            .then(function () { d.close(); H.toast('Submitted. Your TA and Instructor have been notified.'); location.hash = 'a-' + a.id; draw(); },
+              function (err) { b.disabled = false; H.msg(H.$('#sub-msg', d), err.message, 'err'); });
+        };
+      }
+      return draw();
+    });
+  }, { auth: ['intern'] });
+})();
