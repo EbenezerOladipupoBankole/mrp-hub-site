@@ -428,7 +428,8 @@ module.exports = function (r, deps) {
     P.requireAdmin(ctx);
     const s = store.db.settings, p = body.policy || {};
     s.inviteExpiryDays = Math.max(1, Math.min(60, +body.inviteExpiryDays || s.inviteExpiryDays));
-    s.attendanceFollowUpBelow = Math.max(0, Math.min(100, +body.attendanceFollowUpBelow || s.attendanceFollowUpBelow));
+    const below = body.attendanceFollowUpBelow; // 0 is a valid value: never flag on attendance
+    if (below !== undefined && below !== null && below !== '' && Number.isFinite(+below)) s.attendanceFollowUpBelow = Math.max(0, Math.min(100, +below));
     s.policy = {
       managerScope: p.managerScope === 'programmes' ? 'programmes' : 'organisation',
       managerCanStaff: !!p.managerCanStaff, coordinatorCanStaff: !!p.coordinatorCanStaff, powerUsersCanReview: !!p.powerUsersCanReview

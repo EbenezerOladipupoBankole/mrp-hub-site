@@ -49,7 +49,7 @@ simulated delivery, so **Retry failed only** can be demonstrated.
 |---|---|---|
 | `PORT` | `3000` | Port to listen on (the server listens on 127.0.0.1 only) |
 | `HUB_DATA_DIR` | `./data` | Data file, uploaded files and server key |
-| `HUB_DEMO_MODE` | `1` | `0` turns off demo accounts, role switcher and reset |
+| `HUB_DEMO_MODE` | `1` | `0` blocks demo accounts (even in a folder that has demo data), the role switcher and reset. Use a new, empty `HUB_DATA_DIR` for real use |
 | `HUB_PUBLIC_URL` | address in use | Base address for invitation links |
 | `HUB_SECURE_COOKIES` | `0` | `1` when served over HTTPS |
 
@@ -60,7 +60,7 @@ Outside demo mode, create the first Admin with `node server/create-admin.js you@
 ```
 npm install        # once: installs playwright-core (development only)
 npm test           # API acceptance and security tests (about 15 seconds)
-npm run test:browser   # every page x every role x six widths, plus mobile workflows (about 10 minutes; uses installed Chrome or Edge)
+npm run test:browser   # every page x every role x six widths, plus the workflows at all six widths (uses installed Chrome or Edge)
 ```
 
 ## What is where

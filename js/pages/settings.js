@@ -16,7 +16,7 @@
         '<div id="s-msg"></div><p class="row"><button type="submit">Save settings</button></p></form>';
       H.$('#sf').onsubmit = function (e) {
         e.preventDefault();
-        H.put('/api/settings', { inviteExpiryDays: +H.$('#s-exp').value, attendanceFollowUpBelow: +H.$('#s-att').value,
+        H.put('/api/settings', { inviteExpiryDays: +H.$('#s-exp').value, attendanceFollowUpBelow: H.$('#s-att').value,
           policy: { managerScope: H.$('#s-mscope').value, managerCanStaff: H.$('#s-mstaff').checked, coordinatorCanStaff: H.$('#s-cstaff').checked, powerUsersCanReview: H.$('#s-prev').checked } })
           .then(function () { H.msg(H.$('#s-msg'), 'Settings saved.'); }, function (err) { H.msg(H.$('#s-msg'), err.message, 'err'); });
       };

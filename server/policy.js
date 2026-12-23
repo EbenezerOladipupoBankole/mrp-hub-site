@@ -35,6 +35,9 @@ function roleOf(store, user) {
 function isPower(role) { return POWER.indexOf(role) >= 0; }
 function isStaff(role) { return STAFF.indexOf(role) >= 0; }
 
+/* Fictional demo accounts share a published password, so they only work in demo mode. */
+function accountUsable(cfg, user) { return !!user && user.status !== 'disabled' && (cfg.demoMode || !user.demo); }
+
 /* Context for one request: who is asking and what they may touch. */
 function context(store, user) {
   const role = roleOf(store, user);
@@ -96,12 +99,13 @@ function visibleCohortIds(ctx) {
   if (isPower(ctx.role)) return store.filter('cohorts', (c) => inPowerScope(ctx, c.programmeId)).map((c) => c.id);
   if (ctx.role === 'instructor') return Array.from(new Set(Array.from(instructorPairs(ctx)).map((p) => p.split('|')[0])));
   if (ctx.role === 'ta') return Array.from(new Set(Array.from(taPairs(ctx)).map((p) => p.split('|')[0])));
-  return store.filter('enrolments', (e) => e.userId === ctx.user.id).map((e) => e.cohortId);
+  // Suspension removes access to the cohort's content; ended enrolments stay readable.
+  return store.filter('enrolments', (e) => e.userId === ctx.user.id && e.status !== 'suspended').map((e) => e.cohortId);
 }
 
 function canSeeSubmission(ctx, sub) {
   if (!ctx.user || !sub) return false;
-  if (sub.userId === ctx.user.id) return true;
+  if (sub.userId === ctx.user.id) { const e = ctx.store.byId('enrolments', sub.enrolmentId); return !!e && e.status !== 'suspended'; }
   if (isPower(ctx.role)) return inPowerScope(ctx, sub.programmeId);
   if (ctx.role === 'instructor') return instructorPairs(ctx).has(sub.cohortId + '|' + sub.courseId);
   if (ctx.role === 'ta') return taPairs(ctx).has(sub.cohortId + '|' + sub.userId);
@@ -141,7 +145,7 @@ function canRecordAttendance(ctx, cohort, courseId, internId) {
 }
 
 module.exports = {
-  HttpError, POWER, STAFF, WRITABLE_COHORT, staffRoleOf, roleOf, isPower, isStaff, context,
+  HttpError, accountUsable, POWER, STAFF, WRITABLE_COHORT, staffRoleOf, roleOf, isPower, isStaff, context,
   requireUser, requireRole, requirePower, requireAdmin, powerProgrammeIds, inPowerScope,
   requireProgrammeScope, canStaff, instructorPairs, taPairs, visibleCohortIds, canSeeSubmission,
   canReviewSubmission, canSeeInternInCohort, canRecordAttendance, cohortWritable

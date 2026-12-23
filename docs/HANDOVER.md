@@ -37,6 +37,8 @@ service. It is not approved by MRP for production use.
 | Opening an invitation link | Counts as proof of email ownership (verified) | `routes/auth.js` |
 | Existing account invited again | Invitation is sent; the person accepts after signing in ("Existing Account") | `routes/admissions.js` |
 | Staff vs intern | A person cannot hold a staff role and an active enrolment at once | `routes/ops.js` |
+| Suspended enrolment | No access to that cohort's assignments, curriculum, schedule or feedback until reinstated; completed and withdrawn enrolments stay readable | `server/policy.js`, `routes/work.js` |
+| Staff role removed or changed | Their TA and course assignments end and are not restored if the role is granted again | `routes/ops.js` |
 | Learning pages | Signed-in interns (own enrolments) and staff (preview of cohorts in scope); not public | `js/core.js` `learningContext` |
 | Uploads | Up to 5 MB, document and image types only, stored on the server's disk | `routes/work.js` |
 | Curriculum and non-Bookkeeping programme content | Labelled sample content | Programme pages and curriculum versions |

@@ -10,7 +10,7 @@
  * Production note: the browser only talks to /api. To move to the intended
  * MRP-owned Supabase (Postgres) backend, replace this module and the queries in
  * server/routes/*.js with a database adapter; the collections below map one to
- * one onto tables (see docs/DATA-MODEL.md).
+ * one onto tables (see docs/ARCHITECTURE.md).
  */
 const fs = require('node:fs');
 const path = require('node:path');

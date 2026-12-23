@@ -35,7 +35,7 @@
             '<div class="muted">' + esc(e.cohort.name) + ' · ' + H.label(e.cohort.status) + '</div>' +
             '<div class="muted">' + H.fmtDate(e.cohort.startDate) + ' – ' + H.fmtDate(e.cohort.endDate) + (e.status === 'active' && wk > 0 ? ' · Week ' + wk : '') + '</div>' +
             (e.status === 'active' ? '<p class="actions" style="margin:.6em 0 0"><a class="btn secondary" href="/learning.html?enrolment=' + e.id + '">Learning</a><a class="btn secondary" href="/assignments.html?enrolment=' + e.id + '">Assignments</a><a class="btn secondary" href="/schedule.html?enrolment=' + e.id + '">Schedule</a></p>' :
-              '<p class="muted">Read-only: ' + H.label(e.status) + '.</p>') + '</div>';
+              '<p class="muted">' + (e.status === 'suspended' ? 'Your access is suspended. Contact your Coordinator.' : 'Read-only: ' + H.label(e.status) + '.') + '</p>') + '</div>';
         }).join('') + '</div>';
         var due = [], fb = [], t = H.today();
         asgs.forEach(function (list, i) {

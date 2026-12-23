@@ -30,8 +30,7 @@ function createApp(cfg) {
     const s = store.find('sessions', (x) => x.id === sha256(sid));
     if (!s || Date.parse(s.expiresAt) < Date.now()) return null;
     const u = store.byId('users', s.userId);
-    if (!u || u.status === 'disabled') return null;
-    return u;
+    return P.accountUsable(cfg, u) ? u : null;
   }
 
   async function handle(req, res) {

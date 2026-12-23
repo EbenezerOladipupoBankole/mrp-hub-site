@@ -67,6 +67,7 @@ module.exports = function (r, deps) {
     P.requireUser(ctx);
     const e = store.byId('enrolments', query.enrolmentId);
     if (!e || e.userId !== ctx.user.id) throw new HttpError(404, 'Enrolment not found.');
+    if (e.status === 'suspended') throw new HttpError(403, 'Your access to this internship is suspended. Contact your Coordinator.');
     return { stats: attendanceStats(ctx.user.id, e.cohortId),
       rows: store.filter('attendance', (a) => a.internId === ctx.user.id && a.cohortId === e.cohortId).sort((a, b) => (a.date < b.date ? 1 : -1))
         .map((a) => ({ date: a.date, courseName: M.courseName(store, a.courseId), status: a.status })) };
@@ -76,7 +77,7 @@ module.exports = function (r, deps) {
   r.get('/api/overview', ({ ctx, query }) => {
     P.requireUser(ctx);
     if (!P.isStaff(ctx.role)) throw new HttpError(403, 'Staff only.');
-    const threshold = store.db.settings.attendanceFollowUpBelow || 80;
+    const threshold = store.db.settings.attendanceFollowUpBelow; // 0 = never flag on attendance
     const status = query.cohortStatus && query.cohortStatus !== 'all' ? query.cohortStatus : null;
     const cohorts = P.visibleCohortIds(ctx).map((id) => store.byId('cohorts', id)).filter(Boolean)
       .filter((c) => (!status || c.status === status) && (!query.cohortId || c.id === query.cohortId));
@@ -220,8 +221,15 @@ module.exports = function (r, deps) {
       const ids = c.role === 'coordinator' || c.role === 'manager' ? (c.programmeIds || []) : [];
       if (cur && cur.role === c.role && JSON.stringify(cur.programmeIds || []) === JSON.stringify(ids)) return;
       if (cur) { cur.revokedAt = now(); cur.revokedBy = ctx.user.id; }
+      // Leaving a role ends its assignments, so granting it again later never restores old access.
+      let ended = 0;
+      if (!cur || cur.role !== c.role) {
+        store.filter('taAssignments', (t) => t.taId === c.userId && t.status === 'active')
+          .concat(store.filter('courseInstructors', (t) => t.instructorId === c.userId && t.status === 'active'))
+          .forEach((t) => { t.status = 'ended'; t.to = now().slice(0, 10); t.endedBy = ctx.user.id; ended++; });
+      }
       if (c.role) store.insert('staffRoles', { id: newId('srl'), userId: c.userId, role: c.role, programmeIds: ids, createdAt: now(), createdBy: ctx.user.id });
-      L.audit(ctx, c.role ? 'staff.role_changed' : 'staff.role_revoked', 'user', c.userId, { from: cur ? cur.role : null, to: c.role || null, programmeIds: ids });
+      L.audit(ctx, c.role ? 'staff.role_changed' : 'staff.role_revoked', 'user', c.userId, { from: cur ? cur.role : null, to: c.role || null, programmeIds: ids, assignmentsEnded: ended });
       L.notify(store, c.userId, 'staffing', c.role ? 'Your staff role is now ' + c.role + '.' : 'Your staff role was removed.', '/dashboard.html');
     });
     store.save();

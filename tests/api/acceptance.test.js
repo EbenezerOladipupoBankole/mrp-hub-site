@@ -524,3 +524,65 @@ describe('persistence, demo controls and request protection', () => {
     await srv.close();
   });
 });
+
+describe('access is really removed when it should be', () => {
+  let srv, admin; before(async () => { srv = await startServer(); admin = await as(srv.base, E.admin); }); after(() => srv.close());
+
+  it('demo accounts and their sessions stop working when demo mode is turned off on the same data', async () => {
+    const demo = await startServer();
+    const c = await as(demo.base, E.admin), cookie = c.cookie;
+    await demo.close(true);
+    const prod = await startServer({ dataDir: demo.dataDir, demoMode: false });
+    assert.equal((await client(prod.base).post('/api/auth/login', { email: E.admin, password: 'demo1234' })).status, 401);
+    assert.equal((await client(prod.base).get('/api/session', { Cookie: cookie })).data.user, null, 'old demo session is refused');
+    await prod.close();
+  });
+
+  it('a suspended intern loses that internship only, and gets it back when reinstated', async () => {
+    const db = srv.store.db, intern = await as(srv.base, E.intern);
+    const e = db.enrolments.find((x) => x.userId === 'usr_intern' && x.cohortId === 'coh_bk14'), other = db.enrolments.find((x) => x.userId === 'usr_intern' && x.cohortId === 'coh_ent1');
+    const sub = db.submissions.find((s) => s.enrolmentId === e.id); assert.ok(sub);
+    const urls = ['/api/me/assignments?enrolmentId=' + e.id, '/api/progress/' + e.id, '/api/me/attendance?enrolmentId=' + e.id, '/api/cohorts/coh_bk14',
+      '/api/curricula/' + srv.store.byId('cohorts', 'coh_bk14').curriculumId, '/api/submissions/' + sub.id];
+    for (const u of urls) assert.equal((await intern.get(u)).status, 200, 'before: ' + u);
+    assert.equal((await admin.post('/api/admissions/' + e.admissionId + '/status', { status: 'suspended', reason: 'Test' })).status, 200);
+    for (const u of urls) assert.ok([403, 404].includes((await intern.get(u)).status), 'suspended: ' + u);
+    const view = (await intern.get('/api/me/enrolments')).data.find((x) => x.id === e.id);
+    assert.equal(view.status, 'suspended'); assert.equal(view.cohort.schedule, undefined, 'no schedule or Zoom links');
+    assert.equal((await intern.get('/api/me/assignments?enrolmentId=' + other.id)).status, 200, 'other enrolment unaffected');
+    assert.equal((await admin.get('/api/submissions/' + sub.id)).status, 200, 'staff still see the records');
+    assert.equal((await admin.post('/api/admissions/' + e.admissionId + '/status', { status: 'approved', reason: 'Test' })).status, 200);
+    for (const u of urls) assert.equal((await intern.get(u)).status, 200, 'reinstated: ' + u);
+  });
+
+  it('removing a TA or Instructor role ends their assignments, and granting it again restores none', async () => {
+    const db = srv.store.db;
+    for (const [id, role, coll, key, email] of [['usr_ta1', 'ta', 'taAssignments', 'taId', E.ta], ['usr_inst_qbo', 'instructor', 'courseInstructors', 'instructorId', E.instructorQbo]]) {
+      const rows = db[coll].filter((r) => r[key] === id).length, active = () => db[coll].filter((r) => r[key] === id && r.status === 'active').length;
+      assert.ok(active() > 0);
+      assert.equal((await admin.put('/api/staff-roles', { changes: [{ userId: id, role: null }] })).status, 200);
+      assert.equal(active(), 0);
+      assert.equal(db[coll].filter((r) => r[key] === id).length, rows, 'history is kept');
+      await admin.put('/api/staff-roles', { changes: [{ userId: id, role }] });
+      assert.deepEqual((await (await as(srv.base, email)).get('/api/submissions')).data, []);
+    }
+  });
+
+  it('a refused acceptance does not use up the invitation', async () => {
+    const u = srv.store.byId('users', srv.store.db.enrolments.find((x) => x.cohortId === 'coh_cre4' && x.status === 'active').userId);
+    const b = (await admin.post('/api/invitations/batch', { programmeId: 'prg_finance', cohortId: 'coh_fin1', emails: [u.email] })).data, id = b.results[0].invitationId;
+    const token = tokenFrom((await admin.get('/api/invitations/' + id + '/link')).data.link);
+    assert.equal((await admin.post('/api/cohorts/coh_fin1/enrolments', { userId: u.id })).status, 200);
+    assert.equal((await (await as(srv.base, u.email)).post('/api/invitations/accept', { token })).status, 409);
+    const inv = srv.store.byId('invitations', id);
+    assert.equal(inv.status, 'sent'); assert.ok(!inv.acceptedAt);
+  });
+
+  it('the attendance follow-up threshold can be 0, and a blank value keeps the current one', async () => {
+    const s = (await admin.get('/api/settings')).data;
+    assert.equal((await admin.put('/api/settings', Object.assign({}, s, { attendanceFollowUpBelow: 0 }))).data.attendanceFollowUpBelow, 0);
+    const ov = (await admin.get('/api/overview')).data;
+    assert.equal(ov.threshold, 0); assert.ok(!ov.rows.some((r) => r.followUp.some((f) => /^Attendance/.test(f))));
+    assert.equal((await admin.put('/api/settings', Object.assign({}, s, { attendanceFollowUpBelow: '' }))).data.attendanceFollowUpBelow, 0);
+  });
+});

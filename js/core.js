@@ -274,6 +274,8 @@
     if (s.role === 'intern') {
       return get('/api/me/enrolments').then(function (list) {
         if (!list.length) throw new Error('You have no enrolments yet.');
+        list = list.filter(function (e) { return e.status !== 'suspended'; });
+        if (!list.length) throw new Error('Your internship access is suspended. Contact your Coordinator.');
         var cur = pick(list, 'enrolment');
         sessionStorage.setItem(key, cur.id);
         if (list.length > 1 && el) {

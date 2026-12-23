@@ -28,6 +28,10 @@ module.exports = function (r, deps) {
   /* ---------------- enrolments and progress (intern) ---------------- */
   function enrolmentView(e) {
     const c = store.byId('cohorts', e.cohortId), p = store.byId('programmes', e.programmeId);
+    if (e.status === 'suspended') {
+      return { id: e.id, status: e.status, startedAt: e.startedAt, endedAt: e.endedAt, completedAt: e.completedAt,
+        programme: { id: p.id, name: p.name, slug: p.slug }, cohort: { id: c.id, name: c.name, status: c.status, startDate: c.startDate, endDate: c.endDate, writable: false } };
+    }
     return {
       id: e.id, status: e.status, startedAt: e.startedAt, endedAt: e.endedAt, completedAt: e.completedAt,
       programme: { id: p.id, name: p.name, slug: p.slug, metrics: p.metrics || {}, certifications: p.certifications || [], tests: p.tests || [], resources: p.resources || [] },
@@ -44,6 +48,7 @@ module.exports = function (r, deps) {
     P.requireUser(ctx);
     const e = store.byId('enrolments', id);
     if (!e || e.userId !== ctx.user.id) throw new HttpError(404, 'Enrolment not found.');
+    if (e.status === 'suspended') throw new HttpError(403, 'Your access to this internship is suspended. Contact your Coordinator.');
     return e;
   }
   r.get('/api/progress/:enrolmentId', ({ ctx, params }) => {

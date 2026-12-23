@@ -47,7 +47,7 @@ module.exports = function (r, deps) {
     const a = attempts.get(key) || { n: 0, until: 0 };
     if (a.until > Date.now()) throw new HttpError(429, 'Too many attempts. Please wait 15 minutes and try again.');
     const u = store.find('users', (x) => x.email === email);
-    if (!u || !C.verifyPassword(body.password || '', u.passwordHash) || u.status === 'disabled') {
+    if (!u || !C.verifyPassword(body.password || '', u.passwordHash) || !P.accountUsable(cfg, u)) {
       a.n += 1; if (a.n >= 8) { a.until = Date.now() + 15 * 60e3; a.n = 0; }
       attempts.set(key, a);
       throw new HttpError(401, 'Email or password is incorrect.');
@@ -104,9 +104,12 @@ module.exports = function (r, deps) {
     if (status !== 'sent') throw new HttpError(409, 'This invitation cannot be used.');
 
     let user = store.find('users', (u) => u.email === inv.email), created = false;
+    // Every check comes before the first change, so a refused acceptance never uses up the link.
     if (user) {
       // Existing account: must be signed in as the invited address.
       if (!ctx.user || ctx.user.id !== user.id) throw new HttpError(409, 'An account already exists for ' + inv.email + '. Sign in with it, then open this link again.', { needSignIn: true });
+      if (inv.kind === 'staff' && P.staffRoleOf(store, user.id)) throw new HttpError(409, 'This account already has a staff role.');
+      if (inv.kind !== 'staff' && M.activeEnrolment(store, user.id, inv.cohortId)) throw new HttpError(409, 'You are already enrolled in this cohort.');
     } else {
       if (ctx.user) throw new HttpError(409, 'You are signed in as ' + ctx.user.email + ', but this invitation is for ' + inv.email + '. Sign out first.');
       const name = L.required(body.name, 'Full name', 120);
@@ -122,11 +125,9 @@ module.exports = function (r, deps) {
 
     let admission = null;
     if (inv.kind === 'staff') {
-      if (P.staffRoleOf(store, user.id)) throw new HttpError(409, 'This account already has a staff role.');
       store.insert('staffRoles', { id: newId('srl'), userId: user.id, role: inv.role, programmeIds: inv.programmeIds || [], createdAt: now(), createdBy: inv.invitedBy });
       L.audit(actx, 'staff.role_granted_by_invitation', 'user', user.id, { role: inv.role, invitationId: inv.id });
     } else {
-      if (M.activeEnrolment(store, user.id, inv.cohortId)) throw new HttpError(409, 'You are already enrolled in this cohort.');
       admission = store.insert('admissions', {
         id: newId('adm'), userId: user.id, invitationId: inv.id, programmeId: inv.programmeId, cohortId: inv.cohortId,
         status: 'pending', registeredAt: now(), history: [{ at: now(), status: 'pending', by: user.id, note: created ? 'Registered from invitation' : 'Accepted invitation with existing account' }]

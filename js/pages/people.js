@@ -47,7 +47,7 @@
       H.$('#psave').onclick = function () {
         var list = Object.keys(changes).map(function (k) { return changes[k]; });
         var revokes = list.filter(function (c) { return !c.role; }).length;
-        H.confirmDialog({ title: 'Save ' + list.length + ' role change(s)?', body: (revokes ? revokes + ' person(s) will lose their staff role. ' : '') + 'Every change is recorded in the audit log.', confirm: 'Save role changes', danger: !!revokes })
+        H.confirmDialog({ title: 'Save ' + list.length + ' role change(s)?', body: (revokes ? revokes + ' person(s) will lose their staff role. ' : '') + 'Changing or removing a TA or Instructor role also ends their current intern or course assignments. Every change is recorded in the audit log.', confirm: 'Save role changes', danger: !!revokes })
           .then(function (r) { if (r.ok) H.put('/api/staff-roles', { changes: list }).then(function () { changes = {}; H.toast('Roles saved.'); location.reload(); }, function (err) { H.toast(err.message, 'err'); }); });
       };
       H.$('#si').onsubmit = function (e) {

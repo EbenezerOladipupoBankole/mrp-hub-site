@@ -1,19 +1,19 @@
 'use strict';
 /*
- * End-to-end workflows through the real UI, on a phone-sized screen (375 px)
- * unless stated: invitation and admission, registration, intern submission,
+ * End-to-end workflows through the real UI, repeated at every viewport width in
+ * the brief, each on a fresh server: invitation and admission, registration, intern submission,
  * TA and Instructor feedback, staged Save/Cancel, role switcher, persistence.
  */
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, watch, signInAs, settle, startServer } = require('./helpers');
 
-describe('workflows in the browser', () => {
+for (const width of [320, 375, 430, 768, 1024, 1280]) describe('workflows in the browser at ' + width + 'px', () => {
   let srv, browser;
   before(async () => { srv = await startServer(); browser = await launch(); });
   after(async () => { await browser.close(); await srv.close(); });
   async function phone(userId, opts) {
-    const ctx = await browser.newContext(Object.assign({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }, opts || {}));
+    const ctx = await browser.newContext(Object.assign({ viewport: { width, height: 812 }, hasTouch: width <= 768, isMobile: width <= 768 }, opts || {}));
     const page = await ctx.newPage();
     const problems = watch(page, srv.base);
     if (userId) await signInAs(page, srv.base, userId);
@@ -229,9 +229,11 @@ describe('workflows in the browser', () => {
     await page.goto(srv.base + '/dashboard.html'); await settle(page);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'skip-link', 'skip link is the first stop');
-    assert.equal(await page.isVisible('#main-nav'), false);
-    await page.click('.nav-toggle');
-    assert.equal(await page.getAttribute('.nav-toggle', 'aria-expanded'), 'true');
+    if (width <= 900) { // the menu button replaces the navigation bar at 900px and below
+      assert.equal(await page.isVisible('#main-nav'), false);
+      await page.click('.nav-toggle');
+      assert.equal(await page.getAttribute('.nav-toggle', 'aria-expanded'), 'true');
+    } else assert.equal(await page.isVisible('.nav-toggle'), false);
     assert.equal(await page.isVisible('#main-nav a[href="/assignments.html"]'), true);
     assert.equal(await page.isVisible('#demo-reset'), false);
     await page.selectOption('#role-switch', 'usr_admin');

@@ -8,7 +8,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, watch, signInAs, settle, audit, startServer } = require('./helpers');
 
-const ALL = ['/', '/programmes/finance', '/programmes/bookkeeping-accounting', '/programmes/medical-billing-coding', '/about.html', '/login.html', '/support.html',
+const ALL = ['/', '/programmes/finance', '/programmes/commercial-real-estate', '/programmes/entrepreneurship', '/programmes/travel-tourism', '/programmes/bookkeeping-accounting', '/programmes/medical-billing-coding', '/about.html', '/login.html', '/support.html',
   '/dashboard.html', '/account.html', '/notifications.html', '/learning.html', '/module.html?week=2', '/assignments.html', '/schedule.html', '/progress.html', '/resources.html',
   '/ta.html', '/instructor.html', '/reviews.html', '/attendance.html', '/admissions.html#invite', '/admissions.html#invitations', '/admissions.html#queue', '/admissions.html#decided',
   '/admissions.html#outbox', '/manage.html', '/manage.html?programme=prg_bookkeeping_accounting&cohort=coh_bk14#c-staff', '/approvals.html', '/people.html', '/reports.html', '/audit.html', '/content.html', '/settings.html',
@@ -55,11 +55,9 @@ describe('pages render cleanly for every role and width', () => {
   }
 
   for (const width of [375, 1280]) {
-    it('all pages at ' + width + 'px', async () => {
-      const failures = [];
-      for (const r of Object.keys(ROLES)) failures.push(...await check(r, width, ALL));
-      assert.deepEqual(failures, []);
-    });
+    for (const r of Object.keys(ROLES)) {
+      it('all pages at ' + width + 'px as ' + r, async () => { assert.deepEqual(await check(r, width, ALL), []); });
+    }
   }
   for (const width of [320, 430, 768, 1024]) {
     it('main workflow pages at ' + width + 'px', async () => {
