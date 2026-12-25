@@ -38,7 +38,7 @@ function createApp(cfg) {
     const url = new URL(req.url, 'http://localhost');
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
-      if (url.pathname === '/staff.html' || url.pathname === '/operations-dashboard.html') { res.writeHead(302, { Location: '/dashboard.html' }); return res.end(); }
+      if (url.pathname === '/staff.html' || url.pathname === '/operations-dashboard.html') { res.writeHead(302, { Location: url.pathname === '/staff.html' ? '/dashboard.html' : '/operations.html' }); return res.end(); }
       if (H.serveStatic(ROOT, url.pathname, res)) return;
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end('<!doctype html><title>Not found</title><p>Page not found. <a href="/">Go to the MRP Internship Hub home page</a>.</p>');

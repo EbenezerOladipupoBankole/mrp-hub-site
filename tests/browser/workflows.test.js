@@ -236,9 +236,9 @@ for (const width of [320, 375, 430, 768, 1024, 1280]) describe('workflows in the
     } else assert.equal(await page.isVisible('.nav-toggle'), false);
     assert.equal(await page.isVisible('#main-nav a[href="/assignments.html"]'), true);
     assert.equal(await page.isVisible('#demo-reset'), false);
-    await page.selectOption('#role-switch', 'usr_admin');
-    await page.waitForURL(/dashboard/); await settle(page);
-    assert.match(await page.textContent('h1'), /Admin dashboard/);
+    await Promise.all([page.waitForNavigation(), page.selectOption('#role-switch', 'usr_admin')]); await settle(page);
+    assert.equal(new URL(page.url()).pathname, '/', 'a new role starts on its home page');
+    assert.match(await page.textContent('#hero-cta'), /Operations tracker/);
     assert.equal(await page.isVisible('#demo-reset'), true);
     assert.deepEqual(problems, []);
     await ctx.close();

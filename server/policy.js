@@ -120,6 +120,20 @@ function canReviewSubmission(ctx, sub) {
   return cohortWritable(ctx.store.byId('cohorts', sub.cohortId));
 }
 
+/*
+ * Trackers belong to one course each: only the Instructor of that course in
+ * that cohort sees them. Courses are matched by name, as in the original Hub.
+ */
+const TRACKER_COURSE = { certifications: /quickbooks/i, typing: /soft skills/i };
+function canSeeTracker(ctx, tracker, cohortId) {
+  const c = ctx.store.byId('cohorts', cohortId), metrics = ((c && ctx.store.byId('programmes', c.programmeId)) || {}).metrics || {};
+  if (!metrics[tracker === 'typing' ? 'typingWpm' : tracker]) return false;
+  return Array.from(instructorPairs(ctx)).some((p) => {
+    const [cid, courseId] = p.split('|');
+    return cid === cohortId && TRACKER_COURSE[tracker].test((ctx.store.byId('courses', courseId) || {}).name || '');
+  });
+}
+
 /* May this staff member see this intern's records in this cohort? */
 function canSeeInternInCohort(ctx, internId, cohortId, courseId) {
   if (!ctx.user) return false;
@@ -148,5 +162,5 @@ module.exports = {
   HttpError, accountUsable, POWER, STAFF, WRITABLE_COHORT, staffRoleOf, roleOf, isPower, isStaff, context,
   requireUser, requireRole, requirePower, requireAdmin, powerProgrammeIds, inPowerScope,
   requireProgrammeScope, canStaff, instructorPairs, taPairs, visibleCohortIds, canSeeSubmission,
-  canReviewSubmission, canSeeInternInCohort, canRecordAttendance, cohortWritable
+  canReviewSubmission, canSeeTracker, canSeeInternInCohort, canRecordAttendance, cohortWritable
 };

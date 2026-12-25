@@ -162,7 +162,7 @@ function run(store, opts) {
   const instructors = [
     ['usr_inst_acc', 'Samuel Mensah', 'instructor.accounting@example.test', 'Instructor (Accounting)'],
     ['usr_inst_qbo', 'Grace Boateng', 'instructor.quickbooks@example.test', 'Instructor (QuickBooks)'],
-    ['usr_inst_soft', 'Daniel Osei', 'instructor.softskills@example.test', null],
+    ['usr_inst_soft', 'Daniel Osei', 'instructor.softskills@example.test', 'Instructor (Soft Skills)'],
     ['usr_inst_fin', 'Priya Raman', 'instructor.finance@example.test', null],
     ['usr_inst_cre', 'Jonas Weber', 'instructor.realestate@example.test', null],
     ['usr_inst_ent', 'Nadia Haddad', 'instructor.ventures@example.test', null],

@@ -297,6 +297,8 @@ describe('scoped data access and reviews', () => {
     const a = db().assignments.find((x) => x.cohortId === 'coh_bk14' && x.courseId === 'crs_bookkeeping_accounting_1' && x.status === 'published');
     const sub = await intern.post('/api/submissions', { enrolmentId: e.id, assignmentId: a.id, link: 'https://example.com/my-work' });
     assert.equal(sub.status, 200); const id = sub.data.id;
+    const told = (await inst.get('/api/notifications')).data.find((n) => n.link === '/reviews.html?submission=' + id);
+    assert.ok(told && !told.readAt, 'the Instructor is notified of the submission');
     assert.equal((await ta.post('/api/submissions/' + id + '/reviews', { status: 'needs_revision', comment: 'Check totals.' })).data.officialStatus, 'submitted');
     assert.equal((await ta.post('/api/submissions/' + id + '/reviews', { status: 'accepted', comment: 'x' })).status, 400, 'TA cannot make the Instructor decision');
     assert.equal((await inst.post('/api/submissions/' + id + '/reviews', { status: 'accepted', comment: 'Accepted.' })).data.officialStatus, 'accepted');
@@ -584,5 +586,56 @@ describe('access is really removed when it should be', () => {
     const ov = (await admin.get('/api/overview')).data;
     assert.equal(ov.threshold, 0); assert.ok(!ov.rows.some((r) => r.followUp.some((f) => /^Attendance/.test(f))));
     assert.equal((await admin.put('/api/settings', Object.assign({}, s, { attendanceFollowUpBelow: '' }))).data.attendanceFollowUpBelow, 0);
+  });
+});
+
+describe('course trackers and operations', () => {
+  let srv; before(async () => { srv = await startServer(); }); after(() => srv.close());
+  const SOFT = 'instructor.softskills@example.test';
+
+  it('certifications go to the QuickBooks Instructor only, typing to the Soft Skills Instructor only', async () => {
+    const want = { admin: [0, 0], manager: [0, 0], coordinator: [0, 0], instructorAcc: [0, 0], instructorQbo: [1, 0], ta: [0, 0] };
+    const enr = srv.store.db.enrolments.find((e) => e.cohortId === 'coh_bk14' && e.userId === 'usr_intern').id;
+    for (const k of Object.keys(want)) {
+      const c = await as(srv.base, E[k]), t = (await c.get('/api/trackers?cohortId=coh_bk14')).data;
+      assert.deepEqual([+!!t.certifications, +!!t.typing], want[k], k);
+      assert.equal((await c.get('/api/trackers/typing/' + enr)).status, 404, k + ' cannot open a typing log');
+    }
+    const intern = await as(srv.base, E.intern);
+    assert.equal((await intern.get('/api/trackers?cohortId=coh_bk14')).status, 403);
+    const soft = await as(srv.base, SOFT), t = (await soft.get('/api/trackers?cohortId=coh_bk14')).data;
+    assert.equal(t.certifications, null);
+    assert.equal(t.typing.length, srv.store.db.enrolments.filter((e) => e.cohortId === 'coh_bk14' && e.status === 'active').length);
+  });
+  it('the tracker shows the latest saved score and the full log', async () => {
+    const enr = srv.store.db.enrolments.find((e) => e.cohortId === 'coh_bk14' && e.userId === 'usr_intern').id;
+    const intern = await as(srv.base, E.intern), p = (await intern.get('/api/progress/' + enr)).data, n = p.wpm.length;
+    p.wpm.push({ wpm: 99, date: '2099-01-01' });
+    assert.equal((await intern.put('/api/progress/' + enr, p)).status, 200);
+    const soft = await as(srv.base, SOFT);
+    const row = (await soft.get('/api/trackers?cohortId=coh_bk14')).data.typing.find((x) => x.enrolmentId === enr);
+    assert.equal(row.latest.wpm, 99); assert.equal(row.scores, n + 1);
+    const log = (await soft.get('/api/trackers/typing/' + enr)).data.log;
+    assert.equal(log.length, n + 1); assert.equal(log[0].wpm, 99);
+  });
+  it('certification counts add up for each certification', async () => {
+    const t = (await (await as(srv.base, E.instructorQbo)).get('/api/trackers?cohortId=coh_bk13')).data.certifications;
+    assert.equal(t.length, 3);
+    t.forEach((c) => assert.equal(c.passed + c.inProgress + c.notStarted, c.interns, c.name));
+  });
+  it('an Instructor can read other courses\' published assignments but not their drafts or history', async () => {
+    const inst = await as(srv.base, E.instructorAcc);
+    const list = (await inst.get('/api/assignments?cohortId=coh_bk14')).data;
+    const other = list.filter((a) => a.courseId !== 'crs_bookkeeping_accounting_1');
+    assert.ok(other.length); assert.ok(other.every((a) => a.status === 'published' && !a.versions && !a.openVersion));
+    assert.equal((await inst.put('/api/assignments/' + other[0].id + '/draft', { fields: other[0].published })).status, 404);
+  });
+  it('the operations tracker is Power-User only, scoped and without intern names', async () => {
+    for (const k of ['instructorAcc', 'ta', 'intern']) assert.equal((await (await as(srv.base, E[k])).get('/api/operations?cohortId=coh_bk14')).status, 403, k);
+    assert.equal((await (await as(srv.base, E.coordinator2)).get('/api/operations?cohortId=coh_bk14')).status, 404, 'outside the Coordinator\'s programmes');
+    const r = await (await as(srv.base, E.coordinator)).get('/api/operations?cohortId=coh_bk14');
+    assert.equal(r.status, 200);
+    const text = JSON.stringify(r.data);
+    srv.store.db.enrolments.filter((e) => e.cohortId === 'coh_bk14').forEach((e) => { const u = srv.store.byId('users', e.userId); assert.ok(!text.includes(u.name) && !text.includes(u.email) && !text.includes(u.id)); });
   });
 });

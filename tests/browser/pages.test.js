@@ -11,16 +11,16 @@ const { launch, watch, signInAs, settle, audit, startServer } = require('./helpe
 const ALL = ['/', '/programmes/finance', '/programmes/commercial-real-estate', '/programmes/entrepreneurship', '/programmes/travel-tourism', '/programmes/bookkeeping-accounting', '/programmes/medical-billing-coding', '/about.html', '/login.html', '/support.html',
   '/dashboard.html', '/account.html', '/notifications.html', '/learning.html', '/module.html?week=2', '/assignments.html', '/schedule.html', '/progress.html', '/resources.html',
   '/ta.html', '/instructor.html', '/reviews.html', '/attendance.html', '/admissions.html#invite', '/admissions.html#invitations', '/admissions.html#queue', '/admissions.html#decided',
-  '/admissions.html#outbox', '/manage.html', '/manage.html?programme=prg_bookkeeping_accounting&cohort=coh_bk14#c-staff', '/approvals.html', '/people.html', '/reports.html', '/audit.html', '/content.html', '/settings.html',
+  '/admissions.html#outbox', '/manage.html', '/manage.html?programme=prg_bookkeeping_accounting&cohort=coh_bk14#c-staff', '/approvals.html', '/people.html', '/reports.html', '/operations.html', '/audit.html', '/content.html', '/settings.html',
   '/invite.html?token=not-a-real-token-value-000000000000'];
 const ROLES = { anon: null, admin: 'usr_admin', manager: 'usr_manager', coordinator: 'usr_coord', instructor: 'usr_inst_acc', ta: 'usr_ta1', intern: 'usr_intern', applicant: 'usr_applicant' };
 const MAIN = {
   anon: ['/', '/programmes/finance', '/login.html'],
-  admin: ['/dashboard.html', '/admissions.html#queue', '/manage.html?programme=prg_bookkeeping_accounting&cohort=coh_bk14#c-staff', '/reports.html', '/people.html', '/approvals.html'],
+  admin: ['/dashboard.html', '/admissions.html#queue', '/manage.html?programme=prg_bookkeeping_accounting&cohort=coh_bk14#c-staff', '/reports.html', '/people.html', '/approvals.html', '/operations.html', '/assignments.html'],
   coordinator: ['/admissions.html#invite', '/admissions.html#invitations', '/manage.html'],
-  instructor: ['/instructor.html', '/reviews.html', '/attendance.html'],
+  instructor: ['/', '/assignments.html', '/learning.html', '/instructor.html', '/reviews.html', '/attendance.html'],
   ta: ['/ta.html', '/reviews.html?submission=none', '/attendance.html'],
-  intern: ['/dashboard.html', '/assignments.html', '/module.html?week=1', '/learning.html', '/progress.html', '/schedule.html'],
+  intern: ['/', '/dashboard.html', '/assignments.html', '/module.html?week=1', '/learning.html', '/progress.html', '/schedule.html'],
   applicant: ['/dashboard.html']
 };
 

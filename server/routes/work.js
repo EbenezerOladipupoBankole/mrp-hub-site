@@ -34,7 +34,7 @@ module.exports = function (r, deps) {
     }
     return {
       id: e.id, status: e.status, startedAt: e.startedAt, endedAt: e.endedAt, completedAt: e.completedAt,
-      programme: { id: p.id, name: p.name, slug: p.slug, metrics: p.metrics || {}, certifications: p.certifications || [], tests: p.tests || [], resources: p.resources || [] },
+      programme: { id: p.id, name: p.name, slug: p.slug, courses: store.filter('courses', (x) => x.programmeId === p.id && x.status !== 'retired').map((x) => x.name), metrics: p.metrics || {}, certifications: p.certifications || [], tests: p.tests || [], resources: p.resources || [] },
       cohort: Object.assign(M.cohortSummary(store, c), { writable: P.cohortWritable(c), timezoneNote: c.timezoneNote || '',
         schedule: (c.schedule || []).map((s) => Object.assign({}, s, { courseName: M.courseName(store, s.courseId) })) })
     };
@@ -74,6 +74,34 @@ module.exports = function (r, deps) {
     return data;
   });
 
+  /* ---------------- course trackers (Instructor of the matching course only) ---------------- */
+  const sortedWpm = (rec) => ((rec && rec.data.wpm) || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  r.get('/api/trackers', ({ ctx, query }) => {
+    P.requireUser(ctx);
+    if (!P.isStaff(ctx.role)) throw new HttpError(403, 'Staff only.');
+    const cohort = M.visibleCohort(ctx, query.cohortId), prog = store.byId('programmes', cohort.programmeId);
+    const ens = store.filter('enrolments', (e) => e.cohortId === cohort.id && (e.status === 'active' || e.status === 'completed'));
+    const out = { certifications: null, typing: null };
+    if (P.canSeeTracker(ctx, 'certifications', cohort.id)) {
+      const certs = ens.map((e) => ((store.byId('progress', e.id) || { data: {} }).data.certs) || {});
+      out.certifications = (prog.certifications || []).map((name) => {
+        const passed = certs.filter((c) => c[name] === 'Passed').length, inProgress = certs.filter((c) => c[name] === 'In progress').length;
+        return { name, interns: ens.length, passed, inProgress, notStarted: ens.length - passed - inProgress, passedPct: ens.length ? Math.round(100 * passed / ens.length) : null };
+      });
+    }
+    if (P.canSeeTracker(ctx, 'typing', cohort.id)) {
+      out.typing = ens.map((e) => { const w = sortedWpm(store.byId('progress', e.id)); return { enrolmentId: e.id, name: M.userName(store, e.userId), latest: w[w.length - 1] || null, scores: w.length }; })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return out;
+  });
+  r.get('/api/trackers/typing/:enrolmentId', ({ ctx, params }) => {
+    P.requireUser(ctx);
+    const e = store.byId('enrolments', params.enrolmentId);
+    if (!e || !P.canSeeTracker(ctx, 'typing', e.cohortId)) throw new HttpError(404, 'Typing log not found.');
+    return { name: M.userName(store, e.userId), cohortName: (store.byId('cohorts', e.cohortId) || {}).name, log: sortedWpm(store.byId('progress', e.id)).reverse() };
+  });
+
   /* ---------------- assignments ---------------- */
   function cleanFields(f) {
     f = f || {};
@@ -87,7 +115,8 @@ module.exports = function (r, deps) {
   }
   function canSeeAssignments(ctx, cohortId, courseId) {
     if (canAuthor(ctx, { programmeId: (store.byId('cohorts', cohortId) || {}).programmeId, cohortId, courseId })) return 'full';
-    if (ctx.role === 'ta' && Array.from(P.taPairs(ctx)).some((p) => p.split('|')[0] === cohortId)) return 'published';
+    // TAs and Instructors can read every published assignment in their cohorts, not only their own course's.
+    if (['ta', 'instructor'].indexOf(ctx.role) >= 0 && P.visibleCohortIds(ctx).indexOf(cohortId) >= 0) return 'published';
     return null;
   }
   function openVersion(a) { return a.versions.find((v) => OPEN.indexOf(v.state) >= 0) || null; }

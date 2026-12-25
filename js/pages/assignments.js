@@ -1,4 +1,9 @@
-/* Intern assignments: published assignments, submit (link or file), attempts and review history. */
+/*
+ * Published assignments, filtered by course. Interns submit work and read their
+ * feedback; staff read the assignments of a cohort in their scope. The QuickBooks
+ * Instructor also gets the certification tracker, the Soft Skills Instructor the
+ * typing tracker (the server decides which one, if any).
+ */
 (function () {
   var H = window.Hub, esc = H.esc;
 
@@ -13,19 +18,65 @@
     return s.officialStatus === 'submitted' ? 'Waiting for the Instructor\'s decision' : H.label(s.officialStatus) + ' (Instructor decision)';
   }
 
+  function cardHead(a, badge) {
+    return '<article class="card" id="a-' + esc(a.id) + '" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span class="muted">Week ' + esc(a.published.week) + ' · ' + esc(a.courseName) + ' · due ' + (H.fmtDate(a.published.dueDate) || '–') + '</span>' + badge + '</div>' +
+      '<h2 style="margin:.3em 0;font-size:1.2rem">' + esc(a.published.title) + '</h2>' + (a.published.instructions ? '<p class="pre">' + esc(a.published.instructions) + '</p>' : '');
+  }
+  function byCourse(list, course) { return list.filter(function (a) { return !course || a.courseName === course; }); }
+
+  function trackers(cohort) {
+    return H.get('/api/trackers?cohortId=' + cohort.id).then(function (t) {
+      var html = '';
+      if (t.certifications) html += '<section class="card" id="cert-tracker" style="margin-bottom:12px"><h2 style="margin-top:0">Certification tracker</h2><p class="muted">Summary for ' + esc(cohort.name) + ', from the status each intern saves.</p>' + H.table([
+        { label: 'Certification', key: 'name' }, { label: 'Interns', key: 'interns', num: true }, { label: 'Not started', key: 'notStarted', num: true }, { label: 'In progress', key: 'inProgress', num: true },
+        { label: 'Passed', key: 'passed', num: true }, { label: 'Pass rate', num: true, render: function (x) { return x.passedPct === null ? '' : x.passedPct + '%'; } }
+      ], t.certifications, { empty: 'No certifications are set for this programme.' }) + '</section>';
+      if (t.typing) html += '<section class="card" id="typing-tracker" style="margin-bottom:12px"><h2 style="margin-top:0">Typing speed tracker</h2><p class="muted">Latest saved score of each intern in ' + esc(cohort.name) + '. Choose a name to see the full typing log.</p>' + H.table([
+        { label: 'Intern', render: function (x) { return '<button type="button" class="link" data-typing="' + esc(x.enrolmentId) + '">' + esc(x.name) + '</button>'; } },
+        { label: 'Latest score', num: true, render: function (x) { return x.latest ? x.latest.wpm + ' WPM' : ''; } }, { label: 'Saved on', render: function (x) { return x.latest ? H.fmtDate(x.latest.date) : ''; } }, { label: 'Scores saved', key: 'scores', num: true }
+      ], t.typing, { empty: 'No interns are enrolled in this cohort yet.' }) + '</section>';
+      var el = H.$('#trackers');
+      el.innerHTML = html;
+      el.onclick = function (ev) {
+        var id = ev.target.getAttribute && ev.target.getAttribute('data-typing'); if (!id) return;
+        H.get('/api/trackers/typing/' + id).then(function (d) {
+          H.openDialog('<h2>Typing log: ' + esc(d.name) + '</h2><p class="muted">' + esc(d.cohortName) + ' · most recent first</p>' + H.table([
+            { label: 'Date', render: function (x) { return H.fmtDate(x.date); } }, { label: 'Words per minute', key: 'wpm', num: true }
+          ], d.log, { empty: 'No typing scores saved yet.' }), { title: 'Typing log' });
+        }, function (err) { H.toast(err.message, 'err'); });
+      };
+    });
+  }
+
+  function staff(ctx) {
+    var course = '';
+    return Promise.all([H.get('/api/assignments?cohortId=' + ctx.cohort.id), trackers(ctx.cohort)]).then(function (r) {
+      var list = r[0].filter(function (a) { return a.status === 'published'; });
+      function draw() {
+        var shown = byCourse(list, course);
+        H.$('#assignments').innerHTML = '<p class="muted">' + esc(ctx.programme.name) + ' · ' + esc(ctx.cohort.name) + '. ' + shown.length + ' published assignment' + (shown.length === 1 ? '' : 's') + (course ? ' in ' + esc(course) : '') + '. <a href="/reviews.html">Open the review queue</a> for submissions.</p>' +
+          (shown.length ? shown.map(function (a) { return cardHead(a, '') + '</article>'; }).join('') : '<p class="empty">No assignments have been published for this choice yet.</p>');
+      }
+      H.courseFilter(H.$('#course-filter'), ctx, function (v) { course = v; draw(); });
+      draw();
+    });
+  }
+
   H.boot(function (s) {
     return H.learningContext(H.$('#enrol-picker'), s).then(function (ctx) {
-      var e = ctx.enrolment;
+      if (ctx.staff) return staff(ctx);
+      var e = ctx.enrolment, course = '';
+      H.courseFilter(H.$('#course-filter'), ctx, function (v) { course = v; draw(); });
       function draw() {
-        return H.get('/api/me/assignments?enrolmentId=' + e.id).then(function (list) {
+        return H.get('/api/me/assignments?enrolmentId=' + e.id).then(function (all) {
+          var list = byCourse(all, course);
           var t = H.today();
           var head = '<p class="muted">' + esc(e.programme.name) + ' · ' + esc(e.cohort.name) + '. Only published assignments are shown. Submit a link to your work (Google Drive, OneDrive…) or upload a file (up to 5 MB, prototype storage).</p>' +
             (ctx.writable ? '' : '<p class="note">This enrolment is read-only, so new submissions are closed.</p>');
           H.$('#assignments').innerHTML = head + (list.length ? list.map(function (a) {
             var last = a.submissions[0], late = !last && a.published.dueDate && a.published.dueDate < t;
             var badge = last ? H.status(last.officialStatus) : late ? H.pill('Overdue', 'bad') : H.pill('Not submitted', 'muted');
-            return '<article class="card" id="a-' + esc(a.id) + '" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span class="muted">Week ' + esc(a.published.week) + ' · ' + esc(a.courseName) + ' · due ' + (H.fmtDate(a.published.dueDate) || '–') + '</span>' + badge + '</div>' +
-              '<h2 style="margin:.3em 0;font-size:1.2rem">' + esc(a.published.title) + '</h2>' + (a.published.instructions ? '<p class="pre">' + esc(a.published.instructions) + '</p>' : '') +
+            return cardHead(a, badge) +
               (last ? '<details' + (last.reviews.length ? ' open' : '') + '><summary>Your submissions (' + a.submissions.length + ') and feedback</summary>' + a.submissions.map(function (x) {
                 return '<div style="margin:10px 0;padding-top:8px;border-top:1px solid var(--line)"><div><strong>Attempt ' + x.attempt + '</strong> · ' + H.fmtDateTime(x.submittedAt) + '</div>' +
                   '<div class="muted">Official status: ' + esc(officialText(x)) + ' · TA review: ' + esc(H.label(x.taStatus)) + '</div>' +
@@ -34,7 +85,7 @@
                   '<h3 style="font-size:1rem;margin:.6em 0 .2em">Feedback history</h3>' + reviewsHtml(x) + '</div>';
               }).join('') + '</details>' : '') +
               (ctx.writable ? '<p><button type="button" data-submit="' + esc(a.id) + '"' + (last ? ' class="secondary"' : '') + '>' + (last ? 'Resubmit' : 'Submit work') + '</button></p>' : '') + '</article>';
-          }).join('') : '<p class="empty">No assignments have been published for this cohort yet.</p>');
+          }).join('') : '<p class="empty">No assignments have been published for this choice yet.</p>');
           var target = location.hash && H.$(location.hash.replace(/[^#\w-]/g, ''));
           if (target) target.scrollIntoView();
           H.$('#assignments').onclick = function (ev) {
@@ -66,5 +117,5 @@
       }
       return draw();
     });
-  }, { auth: ['intern'] });
+  }, { auth: ['intern', 'admin', 'manager', 'coordinator', 'instructor', 'ta'] });
 })();

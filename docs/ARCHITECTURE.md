@@ -72,6 +72,10 @@ the final role split.
 | Review: official decision | setting (off) | setting (off) | setting (off) | own (cohort, course) | – | – |
 | Record attendance | in scope | in scope | in scope | own (cohort, course) | own (cohort, intern) | – |
 | See own attendance, progress, feedback | – | – | – | – | – | ✓ |
+| Read published assignments and weekly learning | in scope | in scope | own programmes | own cohorts, all courses | own cohorts, all courses | own enrolments |
+| Certification summary (Assignments page) | – | – | – | QuickBooks course only | – | own status |
+| Typing tracker and logs (Assignments page) | – | – | – | Soft Skills course only | – | own scores |
+| Operations tracker (interns shown by label, not name) | all | all | own programmes | – | – | – |
 | Reports and audit log | all | all | own programmes | – | – | – |
 | Demo reset (demo mode only) | ✓ | – | – | – | – | – |
 

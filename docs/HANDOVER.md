@@ -47,7 +47,8 @@ service. It is not approved by MRP for production use.
 
 * `js/app.js`, `js/store.js`, `js/config.js`, `js/content.js`, `staff.html` and
   `operations-dashboard.html` were replaced by the server and new pages.
-  `/staff.html` and `/operations-dashboard.html` now redirect to the dashboard.
+  `/staff.html` redirects to the dashboard and `/operations-dashboard.html` to
+  the rebuilt operations tracker (`/operations.html`).
   The original is preserved at git tag `prototype-baseline-2026-12-22`.
 * The Bookkeeping/Accounting curriculum moved to `server/content/` and is
   curriculum version v1/v2; staff edit curricula under Programmes and cohorts.
@@ -88,6 +89,9 @@ service. It is not approved by MRP for production use.
 
 * No real email, password reset or email change; Admins issue new invitations instead.
 * Single server process; not designed for concurrent production load.
+* Milestone test results are not recorded in the Hub, so the operations tracker shows certifications only.
+* The certification and typing trackers find their course by name ("QuickBooks", "Soft Skills"); renaming those courses hides the tracker (`server/policy.js`).
+* The profile icon shows initials; there is no photo upload.
 * Attendance is recorded per session date; the schedule does not generate sessions automatically.
 * Reports are computed on request and are not cached or scheduled.
 * Accessibility was checked automatically (labels, alt text, contrast of key

@@ -35,7 +35,8 @@ switcher that opens a fresh session for another demo account.
 | Coordinator | coordinator@example.test | Bookkeeping/Accounting and Finance only |
 | Coordinator | coordinator.health@example.test | Medical Billing and Travel only |
 | Instructor | instructor.accounting@example.test | Accounting course: drafts, proposals, decisions |
-| Instructor | instructor.quickbooks@example.test | QuickBooks course |
+| Instructor | instructor.quickbooks@example.test | QuickBooks course, certification tracker |
+| Instructor | instructor.softskills@example.test | Soft Skills course, typing tracker |
 | Teaching Assistant | ta@example.test | Assigned interns, review queue, attendance |
 | Intern | intern@example.test | Enrolled in two programmes at once |
 | Applicant | applicant@example.test | Registered, waiting for an admission decision |

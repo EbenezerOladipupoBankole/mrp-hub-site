@@ -1,9 +1,9 @@
 /* Sign in, plus the demo account list (demo mode only). */
 (function () {
   var H = window.Hub, esc = H.esc;
-  function next() { var n = H.param('next') || ''; return /^\/[a-z0-9-]+\.html(\?[\w=&%.-]*)?$/i.test(n) ? n : '/dashboard.html'; }
+  function next() { var n = H.param('next') || ''; return /^\/[a-z0-9-]+\.html(\?[\w=&%.-]*)?$/i.test(n) ? n : '/'; }
   H.boot(function (s) {
-    if (s.user) { H.$('#auth-msg').innerHTML = '<div class="msg ok">You are signed in as ' + esc(s.user.email) + '. <a href="/dashboard.html">Go to your dashboard</a>.</div>'; }
+    if (s.user) { H.$('#auth-msg').innerHTML = '<div class="msg ok">You are signed in as ' + esc(s.user.email) + '. <a href="/">Go to your home page</a>.</div>'; }
     var f = H.$('#signin-form');
     f.onsubmit = function (e) {
       e.preventDefault();

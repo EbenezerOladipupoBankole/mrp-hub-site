@@ -127,11 +127,11 @@
   var S = { session: null };
   var NAV = {
     anon: [['/', 'Home'], ['/#programmes', 'Programmes'], ['/about.html', 'About'], ['/support.html', 'Support']],
-    applicant: [['/dashboard.html', 'My admission'], ['/#programmes', 'Programmes'], ['/support.html', 'Support']],
-    intern: [['/dashboard.html', 'Dashboard'], ['/learning.html', 'Learning'], ['/assignments.html', 'Assignments'], ['/schedule.html', 'Schedule'], ['/progress.html', 'Progress'], ['/resources.html', 'Resources']],
-    ta: [['/dashboard.html', 'Dashboard'], ['/ta.html', 'TA workspace'], ['/reviews.html', 'Reviews'], ['/attendance.html', 'Attendance']],
-    instructor: [['/dashboard.html', 'Dashboard'], ['/instructor.html', 'Instructor workspace'], ['/reviews.html', 'Reviews'], ['/attendance.html', 'Attendance']],
-    power: [['/dashboard.html', 'Dashboard'], ['/admissions.html', 'Admissions'], ['/manage.html', 'Programmes &amp; cohorts'], ['/approvals.html', 'Approvals'], ['/people.html', 'People'], ['/reports.html', 'Reports']]
+    applicant: [['/', 'Home'], ['/dashboard.html', 'My admission'], ['/#programmes', 'Programmes'], ['/support.html', 'Support']],
+    intern: [['/', 'Home'], ['/dashboard.html', 'Dashboard'], ['/learning.html', 'Learning'], ['/assignments.html', 'Assignments'], ['/schedule.html', 'Schedule'], ['/progress.html', 'Progress'], ['/resources.html', 'Resources']],
+    ta: [['/', 'Home'], ['/dashboard.html', 'Dashboard'], ['/ta.html', 'TA workspace'], ['/learning.html', 'Learning'], ['/assignments.html', 'Assignments'], ['/reviews.html', 'Reviews'], ['/attendance.html', 'Attendance']],
+    instructor: [['/', 'Home'], ['/dashboard.html', 'Dashboard'], ['/instructor.html', 'My courses'], ['/learning.html', 'Learning'], ['/assignments.html', 'Assignments'], ['/reviews.html', 'Reviews'], ['/attendance.html', 'Attendance']],
+    power: [['/', 'Home'], ['/dashboard.html', 'Dashboard'], ['/operations.html', 'Operations'], ['/learning.html', 'Learning'], ['/assignments.html', 'Assignments'], ['/admissions.html', 'Admissions'], ['/manage.html', 'Programmes &amp; cohorts']]
   };
   function navFor(s) {
     var r = s.user ? s.role : 'anon';
@@ -139,7 +139,7 @@
     var more = [];
     if (s.user) {
       if (['admin', 'manager', 'coordinator'].indexOf(r) >= 0) {
-        more.push(['/attendance.html', 'Attendance'], ['/audit.html', 'Audit log']);
+        more.push(['/approvals.html', 'Approvals'], ['/people.html', 'People'], ['/reports.html', 'Reports'], ['/attendance.html', 'Attendance'], ['/audit.html', 'Audit log']);
         if (r === 'admin' || r === 'manager') more.push(['/content.html', 'Site content']);
         if (r === 'admin') more.push(['/settings.html', 'Settings']);
       }
@@ -157,15 +157,16 @@
     var s = S.session || {};
     var n = navFor(s);
     var link = function (l) { return '<a href="' + l[0] + '"' + (isOn(l[0]) ? ' class="on" aria-current="page"' : '') + '>' + l[1] + '</a>'; };
-    var html = n.main.map(link).join('');
+    var html = n.main.map(link).join(''), account = '';
     if (s.user) {
-      html += '<div class="menu"><button type="button" class="menu-btn' + (n.more.some(function (l) { return isOn(l[0]); }) ? ' on' : '') + '" aria-expanded="false" aria-controls="menu-more">' +
-        esc(s.user.name.split(' ')[0]) + (s.unread ? '<span class="count">' + s.unread + '</span>' : '') + ' &#9662;</button><div class="menu-list" id="menu-more">' +
+      var names = s.user.name.trim().split(/\s+/), initials = names[0].charAt(0) + (names.length > 1 ? names[names.length - 1].charAt(0) : '');
+      account = '<div class="menu"><button type="button" class="menu-btn' + (n.more.some(function (l) { return isOn(l[0]); }) ? ' on' : '') + '" aria-expanded="false" aria-controls="menu-more" aria-label="Account menu for ' + esc(s.user.name) + '">' +
+        '<span class="avatar" aria-hidden="true">' + esc(initials.toUpperCase()) + '</span><span class="menu-name">' + esc(names[0]) + '</span> &#9662;</button><div class="menu-list" id="menu-more">' +
         '<div class="who">' + esc(s.user.name) + '<br>' + esc(ROLE[s.role] || s.role) + '</div>' + n.more.map(link).join('') + '<a href="#" id="signout">Sign out</a></div></div>';
     } else html += '<a href="/login.html" class="account' + (isOn('/login.html') ? ' on' : '') + '">Sign in</a>';
     var header = $('#site-header');
-    header.innerHTML = '<a class="brand" href="' + (s.user ? '/dashboard.html' : '/') + '"><img src="/assets/logo.png" alt="Mountain River Partners: MRP Internship Hub home" width="145" height="48"></a>' +
-      '<button type="button" class="nav-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button><nav id="main-nav" aria-label="Main">' + html + '</nav>';
+    header.innerHTML = '<a class="brand" href="/"><img src="/assets/logo.png" alt="Mountain River Partners: MRP Internship Hub home" width="145" height="48"></a>' +
+      '<button type="button" class="nav-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button><nav id="main-nav" aria-label="Main">' + html + '</nav>' + account;
     if (!$('.skip-link')) document.body.insertAdjacentHTML('afterbegin', '<a class="skip-link" href="#main">Skip to content</a>');
     var main = $('main'); if (main && !main.id) main.id = 'main';
     var tg = $('.nav-toggle', header), nav = $('#main-nav');
@@ -197,7 +198,7 @@
       }).join('');
       sel.onchange = function () {
         if (!sel.value) return;
-        post('/api/demo/switch', { userId: sel.value }).then(function () { location.href = '/dashboard.html'; }, function (e) { toast(e.message, 'err'); });
+        post('/api/demo/switch', { userId: sel.value }).then(function () { location.href = '/'; }, function (e) { toast(e.message, 'err'); });
       };
     }).catch(function () {});
     var rb = $('#demo-reset');
@@ -289,7 +290,9 @@
     }
     return get('/api/scope').then(function (sc) {
       if (!sc.cohorts.length) throw new Error('No cohorts are in your scope.');
-      var cur = pick(sc.cohorts, 'cohort');
+      // Open on a current cohort, preferring one with a tracker for this Instructor.
+      var rank = function (c) { return c.status !== 'active' ? 2 : c.hasTracker ? 0 : 1; };
+      var cur = pick(sc.cohorts.slice().sort(function (a, b) { return rank(a) - rank(b); }), 'cohort');
       sessionStorage.setItem(key, cur.id);
       if (el) {
         el.innerHTML = '<div class="field" style="max-width:520px"><label for="ctx-pick">Cohort (staff preview)</label><select id="ctx-pick">' + sc.cohorts.map(function (c) {
@@ -302,10 +305,18 @@
       });
     });
   }
+  /* Course filter for a learning page: every course in the programme. onChange gets '' for all courses. */
+  function courseFilter(el, ctx, onChange) {
+    var names = (ctx.staff ? ctx.cohort.courses.filter(function (c) { return c.status !== 'retired'; }).map(function (c) { return c.name; }) : ctx.programme.courses || []);
+    el.innerHTML = '<div class="field" style="max-width:520px"><label for="course-pick">Course</label><select id="course-pick">' + options(names, '', null, String, 'All courses') + '</select></div>';
+    $('#course-pick').onchange = function () { onChange(this.value); };
+  }
+  /* Curriculum sessions use short course names ("QuickBooks" for "QuickBooks Online"). */
+  function sameCourse(a, b) { a = String(a).toLowerCase(); b = String(b).toLowerCase(); return a.indexOf(b) >= 0 || b.indexOf(a) >= 0; }
   var H = { param: param };
 
   window.Hub = {
-    learningContext: learningContext,
+    learningContext: learningContext, courseFilter: courseFilter, sameCourse: sameCourse,
     $: $, $$: $$, esc: esc, safeUrl: safeUrl, linkHtml: linkHtml, fmtDate: fmtDate, fmtDateTime: fmtDateTime, today: today, param: param,
     api: api, get: get, post: post, put: put, del: del, ROLE: ROLE, label: label, pill: pill, status: status, msg: msg,
     openDialog: openDialog, confirmDialog: confirmDialog, toast: toast, table: table, options: options, csv: csv, guardUnsaved: guardUnsaved,

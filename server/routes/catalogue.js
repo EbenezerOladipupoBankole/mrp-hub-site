@@ -52,7 +52,8 @@ module.exports = function (r, deps) {
   r.get('/api/scope', ({ ctx }) => {
     P.requireUser(ctx);
     const cohortIds = P.visibleCohortIds(ctx);
-    const cohorts = cohortIds.map((id) => store.byId('cohorts', id)).filter(Boolean).map((c) => M.cohortSummary(store, c));
+    const cohorts = cohortIds.map((id) => store.byId('cohorts', id)).filter(Boolean)
+      .map((c) => Object.assign(M.cohortSummary(store, c), { hasTracker: P.canSeeTracker(ctx, 'certifications', c.id) || P.canSeeTracker(ctx, 'typing', c.id) }));
     let programmeIds = Array.from(new Set(cohorts.map((c) => c.programmeId)));
     if (P.isPower(ctx.role)) {
       const ids = P.powerProgrammeIds(ctx);

@@ -73,11 +73,19 @@ module.exports = function (r, deps) {
         .map((a) => ({ date: a.date, courseName: M.courseName(store, a.courseId), status: a.status })) };
   });
 
+  function followUpReasons(att, overdue, revision) {
+    const threshold = store.db.settings.attendanceFollowUpBelow, reasons = []; // 0 = never flag on attendance
+    if (att.pct !== null && att.pct < threshold) reasons.push('Attendance ' + att.pct + '%');
+    if (overdue >= 2) reasons.push(overdue + ' overdue assignments');
+    if (revision) reasons.push(revision + ' revision required');
+    return reasons;
+  }
+
   /* ---------------- scoped overview (TA workspace, instructor, power) ---------------- */
   r.get('/api/overview', ({ ctx, query }) => {
     P.requireUser(ctx);
     if (!P.isStaff(ctx.role)) throw new HttpError(403, 'Staff only.');
-    const threshold = store.db.settings.attendanceFollowUpBelow; // 0 = never flag on attendance
+    const threshold = store.db.settings.attendanceFollowUpBelow;
     const status = query.cohortStatus && query.cohortStatus !== 'all' ? query.cohortStatus : null;
     const cohorts = P.visibleCohortIds(ctx).map((id) => store.byId('cohorts', id)).filter(Boolean)
       .filter((c) => (!status || c.status === status) && (!query.cohortId || c.id === query.cohortId));
@@ -92,10 +100,7 @@ module.exports = function (r, deps) {
         const overdue = published.filter((a) => a.published.dueDate && a.published.dueDate < today && !subs.some((s) => s.assignmentId === a.id)).length;
         const att = attendanceStats(e.userId, c.id);
         const revision = subs.filter((s) => s.officialStatus === 'revision_required').length;
-        const reasons = [];
-        if (att.pct !== null && att.pct < threshold) reasons.push('Attendance ' + att.pct + '%');
-        if (overdue >= 2) reasons.push(overdue + ' overdue assignments');
-        if (revision) reasons.push(revision + ' revision required');
+        const reasons = followUpReasons(att, overdue, revision);
         const ta = store.find('taAssignments', (t) => t.cohortId === c.id && t.internId === e.userId && t.status === 'active');
         rows.push({ internId: e.userId, name: M.userName(store, e.userId), enrolmentStatus: e.status, cohortId: c.id, cohortName: c.name, cohortStatus: c.status,
           programmeName: (store.byId('programmes', c.programmeId) || {}).name, readOnly: !P.cohortWritable(c), taName: ta ? M.userName(store, ta.taId) : '',
@@ -104,6 +109,42 @@ module.exports = function (r, deps) {
       });
     });
     return { threshold, rows: rows.sort((a, b) => a.cohortName.localeCompare(b.cohortName) || a.name.localeCompare(b.name)) };
+  });
+
+  /* ---------------- operations tracker (Power Users, one cohort, pseudonymous) ---------------- */
+  r.get('/api/operations', ({ ctx, query }) => {
+    P.requirePower(ctx);
+    const c = M.visibleCohort(ctx, query.cohortId), prog = store.byId('programmes', c.programmeId), cur = store.byId('curricula', c.curriculumId);
+    const weeks = cur ? (cur.weeks || []).length : 0, metrics = prog.metrics || {}, today = now().slice(0, 10), certNames = metrics.certifications ? prog.certifications || [] : [];
+    const published = store.filter('assignments', (a) => a.cohortId === c.id && a.status === 'published').sort((a, b) => a.published.week - b.published.week);
+    const tas = {}, assignments = [], hours = [];
+    const interns = store.filter('enrolments', (e) => e.cohortId === c.id && (e.status === 'active' || e.status === 'completed')).map((e, i) => {
+      const id = 'Intern ' + String(i + 1).padStart(2, '0'), data = (store.byId('progress', e.id) || { data: {} }).data, modules = data.modules || {};
+      const t = store.find('taAssignments', (x) => x.cohortId === c.id && x.internId === e.userId && x.status === 'active');
+      const taId = t ? t.taId : '', taName = t ? M.userName(store, t.taId) : 'Unassigned';
+      if (t) tas[taId] = taName;
+      const latest = {};
+      store.filter('submissions', (s) => s.enrolmentId === e.id).forEach((s) => {
+        if (!latest[s.assignmentId] || latest[s.assignmentId].attempt < s.attempt) latest[s.assignmentId] = s;
+        const rv = store.filter('reviews', (x) => x.submissionId === s.id).sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1))[0];
+        if (rv) hours.push({ taId, courseId: s.courseId, h: (Date.parse(rv.createdAt) - Date.parse(s.submittedAt)) / 3600e3 });
+      });
+      let overdue = 0, revision = 0, submitted = 0;
+      published.forEach((a) => {
+        const s = latest[a.id], due = a.published.dueDate, isDue = !!due && due < today;
+        if (s) { submitted++; if (s.officialStatus === 'revision_required') revision++; } else if (isDue) overdue++; else return;
+        assignments.push({ intern: id, taId, taName, courseId: a.courseId, course: M.courseName(store, a.courseId), task: a.published.title, isDue,
+          onTime: !!(s && due && s.submittedAt.slice(0, 10) <= due), submittedAt: s ? s.submittedAt : '', status: s ? s.officialStatus : 'overdue' });
+      });
+      let best = 0, total = 0;
+      Object.values(modules).forEach((m) => { if (m.quiz && m.quiz.total) { best += m.quiz.best; total += m.quiz.total; } });
+      const att = attendanceStats(e.userId, c.id), done = Array.from({ length: weeks }, (_, w) => !!(modules[w + 1] || {}).complete);
+      return { id, taId, taName, attendance: att.pct, submitted, modules: done.filter(Boolean).length, weekCompletion: done, quiz: pct(best, total),
+        followUp: followUpReasons(att, overdue, revision), certs: certNames.map((n) => (data.certs || {})[n] === 'Passed'), wpm: metrics.typingWpm ? data.wpm || [] : [] };
+    });
+    return { cohort: M.cohortSummary(store, c), weeks, certifications: certNames, tests: metrics.milestoneTests ? prog.tests || [] : [], typing: !!metrics.typingWpm,
+      courses: store.filter('courses', (x) => x.programmeId === c.programmeId && x.status !== 'retired').map((x) => ({ id: x.id, name: x.name })),
+      tas: Object.keys(tas).map((id) => ({ id, name: tas[id] })), interns, assignments, reviewHours: hours, generatedAt: now() };
   });
 
   /* ---------------- reports (Power Users, scoped) ---------------- */
